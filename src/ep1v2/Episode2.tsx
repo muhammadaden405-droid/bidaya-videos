@@ -15,7 +15,7 @@ import TL from "./timeline.json";
 // Episode 1 v2 — one timeline, two films: 16:9 for YouTube and 9:16 for TikTok (scenes are composed
 // on a square world, so each format is framed natively). Captions are short punchy groups.
 type Cue = { scene: string; from: number; len: number; props?: Record<string, unknown>; trans?: "fade" | "cut" | "flash" | "black" };
-type Sfx = { src: string; from: number; len?: number; vol: number; fadeIn?: number; fadeOut?: number; loop?: boolean };
+export type Sfx = { src: string; from: number; len?: number; vol: number; fadeIn?: number; fadeOut?: number; loop?: boolean };
 type Cap = { from: number; to: number; words: { t: number; w: string }[] };
 const T = TL as unknown as { total: number; scenes: Cue[]; audio: { src: string; from: number; vol?: number }[]; sfx: Sfx[]; captions: Cap[] };
 export const EP1V2_LENGTH = Math.max(30, T.total);
@@ -54,13 +54,13 @@ const Captions: React.FC = () => {
   );
 };
 
-const Watermark: React.FC = () => {
+export const Watermark: React.FC = () => {
   const { width, height } = useVideoConfig();
   const v = height > width;
   return <Img src={staticFile("logo.png")} style={{ position: "absolute", top: v ? 150 : 28, right: 32, width: v ? 120 : 100, opacity: 0.9, filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.5))" }} />;
 };
 
-const vol = (s: Sfx) => (f: number) => {
+export const vol = (s: Sfx) => (f: number) => {
   const len = s.len ?? 99999;
   const a = s.fadeIn ? Math.min(1, f / s.fadeIn) : 1;
   const b = s.fadeOut ? Math.min(1, Math.max(0, (len - f) / s.fadeOut)) : 1;

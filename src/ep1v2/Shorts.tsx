@@ -19,10 +19,11 @@ export const shortLength = (s: ShortDef) => s.to - s.from + CTA_LEN;
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 // Headline pinned near the top for the whole clip: tells a scrolling viewer what they're watching.
-const Headline: React.FC<{ text: string }> = ({ text }) => {
+// `instant`: already fully on screen at frame 0 (for clips that open straight on a shot).
+export const Headline: React.FC<{ text: string; instant?: boolean }> = ({ text, instant }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const s = spring({ frame, fps, config: { damping: 14 } });
+  const s = instant ? 1 : spring({ frame, fps, config: { damping: 14 } });
   return (
     <div style={{ position: "absolute", top: 300, left: 0, width: "100%", display: "flex", justifyContent: "center", transform: `scale(${0.8 + 0.2 * s})`, opacity: s }}>
       <div style={{ maxWidth: 900, padding: "14px 30px", borderRadius: 18, backgroundColor: "rgba(20,12,6,0.72)", border: "3px solid #e0b25a", fontFamily: sans, fontWeight: 800, fontSize: 52, lineHeight: 1.15, color: "#fff3dd", textAlign: "center" }}>
