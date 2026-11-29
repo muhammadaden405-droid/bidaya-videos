@@ -1,0 +1,25 @@
+{
+  "total": 150,
+  "headline": "THEY STOLE THE BLACK STONE",
+  "shots": [
+    { "shot": 1, "from": 0, "len": 45 },
+    { "shot": 2, "from": 45, "len": 45 },
+    { "shot": 3, "from": 90, "len": 30, "impact": 18 },
+    { "shot": 4, "from": 120, "len": 30 }
+  ],
+  "captions": [
+    { "from": 0, "to": 22, "words": [{ "t": 0, "w": "A" }, { "t": 5, "w": "man" }, { "t": 11, "w": "raised" }] },
+    { "from": 22, "to": 45, "words": [{ "t": 22, "w": "a" }, { "t": 27, "w": "heavy" }, { "t": 35, "w": "club…" }] },
+    { "from": 45, "to": 66, "words": [{ "t": 45, "w": "…over" }, { "t": 56, "w": "the" }] },
+    { "from": 66, "to": 90, "words": [{ "t": 66, "w": "Black" }, { "t": 77, "w": "Stone." }] },
+    { "from": 90, "to": 120, "words": [{ "t": 90, "w": "He" }, { "t": 96, "w": "struck" }, { "t": 106, "w": "it," }] },
+    { "from": 120, "to": 150, "words": [{ "t": 120, "w": "and" }, { "t": 131, "w": "said:" }] }
+  ],
+  "sfx": [
+    { "src": "blizzard-wind-01", "from": 0, "len": 150, "vol": 0.07, "fadeIn": 6, "fadeOut": 10, "loop": true },
+    { "src": "paper-fabric-crumple-36", "from": 2, "len": 22, "vol": 0.22, "fadeOut": 8 },
+    { "src": "short-video-whoosh-01", "from": 99, "vol": 0.55 },
+    { "src": "hammer-01", "from": 108, "vol": 0.9 },
+    { "src": "rock-crumbling-01", "from": 108, "len": 40, "vol": 0.35, "fadeOut": 20 }
+  ]
+}
