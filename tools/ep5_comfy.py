@@ -33,7 +33,8 @@ def graph(prompt, seed, w, h, steps, init=None, denoise=1.0):
         "6": {"class_type": "KSampler", "inputs": {"model": ["2", 0], "positive": ["3", 0], "negative": ["4", 0],
               "seed": seed, "steps": steps, "cfg": 1.6, "sampler_name": "euler", "scheduler": "sgm_uniform",
               "denoise": denoise}},
-        "7": {"class_type": "VAEDecode", "inputs": {"samples": ["6", 0], "vae": ["1", 2]}},
+        "7": {"class_type": "VAEDecodeTiled", "inputs": {"samples": ["6", 0], "vae": ["1", 2], "tile_size": 512,
+              "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}},   # tiled: the full-size decode runs out of RAM on CPU
         "8": {"class_type": "SaveImage", "inputs": {"images": ["7", 0], "filename_prefix": "ep5"}},
     }
     if init:
