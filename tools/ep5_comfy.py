@@ -23,15 +23,16 @@ def api(path, body=None):
         return json.load(r)
 
 
-def graph(prompt, seed, w, h, steps, init=None, denoise=1.0):
+def graph(prompt, seed, w, h, steps, init=None, denoise=1.0, lora=True, cfg=1.6, sampler="euler", scheduler="sgm_uniform"):
     g = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "animagine-xl-4.0.safetensors"}},
         "2": {"class_type": "LoraLoader", "inputs": {"model": ["1", 0], "clip": ["1", 1],
-              "lora_name": "sdxl_lightning_8step_lora.safetensors", "strength_model": 1.0, "strength_clip": 1.0}},
+              "lora_name": "sdxl_lightning_8step_lora.safetensors", "strength_model": 1.0 if lora else 0.0,
+              "strength_clip": 1.0 if lora else 0.0}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 1], "text": prompt}},
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 1], "text": NEG}},
         "6": {"class_type": "KSampler", "inputs": {"model": ["2", 0], "positive": ["3", 0], "negative": ["4", 0],
-              "seed": seed, "steps": steps, "cfg": 1.6, "sampler_name": "euler", "scheduler": "sgm_uniform",
+              "seed": seed, "steps": steps, "cfg": cfg, "sampler_name": sampler, "scheduler": scheduler,
               "denoise": denoise}},
         "7": {"class_type": "VAEDecodeTiled", "inputs": {"samples": ["6", 0], "vae": ["1", 2], "tile_size": 512,
               "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}},   # tiled: the full-size decode runs out of RAM on CPU
@@ -59,10 +60,12 @@ def main():
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--init")
     ap.add_argument("--denoise", type=float, default=0.55)
+    ap.add_argument("--plain", action="store_true", help="no Lightning LoRA: the model's own look (25 steps, CFG 5, euler a)")
     a = ap.parse_args()
     text = open(a.prompt).read().strip()
     t = time.time()
-    pid = api("/prompt", {"prompt": graph(text, a.seed, a.w, a.h, a.steps, a.init, a.denoise if a.init else 1.0)})["prompt_id"]
+    kw = dict(lora=False, cfg=5.0, sampler="euler_ancestral", scheduler="normal") if a.plain else {}
+    pid = api("/prompt", {"prompt": graph(text, a.seed, a.w, a.h, a.steps, a.init, a.denoise if a.init else 1.0, **kw)})["prompt_id"]
     while True:
         time.sleep(3)
         hist = api(f"/history/{pid}")
