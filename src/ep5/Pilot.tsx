@@ -4,6 +4,7 @@ import { amiri, sans } from "../fonts";
 import { Grain } from "../ep1/kit";
 import { MovingMark, Watermark } from "../ep4/Episode";
 import { C, Defs, Fist, Head, RaiderLow, SwingArm, SwingBody, lerp } from "./art";
+import { ANIME_SHOTS } from "./Anime";
 import P from "./pilot.json";
 
 // Episode 5 pilot (al-Bidāya, Shīrī ed., 11/182): "A man raised a heavy club… over the Black Stone. He struck it, and said:"
@@ -228,10 +229,25 @@ const Captions: React.FC = () => {
 
 const SHOTS: Record<number, React.FC<{ impact?: number }>> = { 1: Shot1, 2: Shot2, 3: Shot3 as React.FC<{ impact?: number }>, 4: Shot4 };
 
-export const Ep5Pilot: React.FC<{ muted?: boolean }> = ({ muted }) => (
+// The 2D-over-3D shots with no text, grain or sound: the layout guides the anime keyframes are repainted from
+// (tools/ep5_keys.py renders these frames, then the anime model repaints each one at the same seed per shot).
+export const Ep5Guide: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: "#000" }}>
     {P.shots.map((s) => {
       const S = SHOTS[s.shot];
+      return (
+        <Sequence key={s.shot} from={s.from} durationInFrames={s.len} premountFor={0}>
+          <S impact={99} />
+        </Sequence>
+      );
+    })}
+  </AbsoluteFill>
+);
+
+export const Ep5Pilot: React.FC<{ muted?: boolean }> = ({ muted }) => (
+  <AbsoluteFill style={{ backgroundColor: "#000" }}>
+    {P.shots.map((s) => {
+      const S = ANIME_SHOTS[s.shot];
       return (
         <Sequence key={s.shot} from={s.from} durationInFrames={s.len} premountFor={0}>
           <S impact={(s as { impact?: number }).impact} />
