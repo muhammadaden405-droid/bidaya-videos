@@ -21,12 +21,13 @@ def save(x, path):
     a = (x[0].permute(1, 2, 0).clamp(0, 1).numpy() * 255).round().astype(np.uint8)
     Image.fromarray(a).save(path, quality=93)
 
-for shot, n in (("1", 75), ("2", 75)):
+for shot, n in (("1", 150), ("2", 150)):          # 5 s per shot
     keys = [load(f"{shot}{c}") for c in "ABCDEFGHI"]
     out = f"/tmp/kahf_rife_{shot}"; os.makedirs(out, exist_ok=True)
     gaps = len(keys) - 1
     for i in range(n):
-        p = i / (n - 1) * gaps
+        u = i / (n - 1); u = u * u * (3 - 2 * u)        # ease in and out: slow start, settle at the end
+        p = u * gaps
         g = min(int(p), gaps - 1); t = p - g
         a, b = keys[g], keys[g + 1]
         x = a if t < 1e-3 else b if t > 1 - 1e-3 else m.inference(a, b, timestep=t, scale=1.0)
