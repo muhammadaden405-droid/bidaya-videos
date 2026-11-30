@@ -1,7 +1,8 @@
 import React from "react";
-import { AbsoluteFill, Freeze, Html5Audio, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Html5Audio, Img, Sequence, interpolate, random, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { sans, amiri, serif, display } from "../fonts";
 import { Grain } from "../ep1/kit";
+import { CartoonLook } from "../cartoon/Rig";
 import { Abs, V, lf, iv, ease, useShot } from "./kit";
 import { Doorstep, Accusation, Doubt, NoTrace, Split, Elder, ToMusa, Plead, Family, Silence, Answer, AnyCow, Questions, Search, Haggle, Ruling, Pearls, Reward, Gold, Slaughter, Revival, Suspects, Reveal, Inherit } from "./scenes";
 import { TopSplit, TopCrowd, TopStrike } from "./overhead";
@@ -229,6 +230,56 @@ const Scenes: React.FC = () => (
     <Sequence from={OUT} durationInFrames={END_LEN}><EndCard /></Sequence>
   </>
 );
+// ───────── polished intro: the first 15 s get a nicer cartoon finish (outlines, soft shadow and rim light via the rig's
+// CartoonLook, a painted texture, a warm dusk grade, drifting dust and embers, a gentle punch-in on the hard beats) ─────────
+const INTRO = 450;
+const HITS = [lf("N1_03", 0.6), lf("NE1"), lf("NE2")]; // "…a dead body", "My uncle!", "Pay me his blood money!"
+const punch = (f: number) => Math.max(0, ...HITS.filter((h) => f >= h).map((h) => Math.exp(-(f - h) / 6)));
+const IntroLook: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const f = useCurrentFrame();
+  const on = f < INTRO;
+  const k = on ? punch(f) : 0;
+  const sx = on ? Math.sin(f * 2.9) * 6 * k : 0, sy = on ? Math.cos(f * 3.4) * 5 * k : 0;
+  return (
+    <CartoonLook.Provider value={on}>
+      <AbsoluteFill style={on ? { transform: `translate(${sx}px, ${sy}px) scale(${1 + 0.045 * k})` } : undefined}>{children}</AbsoluteFill>
+    </CartoonLook.Provider>
+  );
+};
+const IntroFx: React.FC = () => {
+  const f = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  if (f >= INTRO) return null;
+  const fade = interpolate(f, [INTRO - 12, INTRO], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const k = punch(f);
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", opacity: fade }}>
+      {/* painted texture over the flat shapes */}
+      <svg width={width} height={height} style={{ position: "absolute", mixBlendMode: "multiply", opacity: 0.22 }}>
+        <filter id="paint"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves={4} seed={4} /><feColorMatrix type="saturate" values="0" /></filter>
+        <rect width="100%" height="100%" filter="url(#paint)" />
+      </svg>
+      {/* warm dusk light from the doorway side, cool shadows */}
+      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 30% 55%, rgba(255,170,80,0.32) 0%, rgba(255,140,60,0.1) 40%, rgba(0,0,0,0) 65%)", mixBlendMode: "screen" }} />
+      <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(30,40,110,0.28) 0%, rgba(0,0,0,0) 50%, rgba(255,120,40,0.16) 100%)", mixBlendMode: "soft-light" }} />
+      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.42) 85%, rgba(0,0,0,0.62) 100%)" }} />
+      {/* dust and embers */}
+      <AbsoluteFill style={{ mixBlendMode: "screen" }}>
+        {Array.from({ length: 44 }, (_, i) => {
+          const ember = i % 4 === 0;
+          const life = 110 + random(`l${i}`) * 110, born = -random(`b${i}`) * life;
+          const t = ((f - born) % life) / life;
+          const x = random(`x${i}`) * width + Math.sin((f + i * 17) * 0.045) * 30;
+          const y = height + 40 - t * (height * 0.4 + random(`h${i}`) * height * 0.55);
+          const s = ember ? 2 + random(`s${i}`) * 4 : 1.5 + random(`s${i}`) * 3;
+          return <div key={i} style={{ position: "absolute", left: x, top: y, width: s, height: s, borderRadius: 99, background: ember ? "#ffb35a" : "#ffe2bd", opacity: Math.sin(Math.PI * t) * (ember ? 0.9 : 0.45), boxShadow: `0 0 ${s * 3}px ${s}px ${ember ? "rgba(255,130,40,0.7)" : "rgba(255,220,170,0.35)"}` }} />;
+        })}
+      </AbsoluteFill>
+      <AbsoluteFill style={{ background: "#fff3df", opacity: 0.25 * Math.max(0, k - 0.6) / 0.4, mixBlendMode: "screen" }} />
+    </AbsoluteFill>
+  );
+};
+
 /** each part ends: door slam, black, then its own first frame comes back so the TikTok loop is seamless */
 const PartTails: React.FC = () => {
   const frame = useCurrentFrame();
@@ -250,7 +301,8 @@ const PartTails: React.FC = () => {
 
 export const Ep4: React.FC<{ muted?: boolean }> = ({ muted }) => (
   <AbsoluteFill style={{ backgroundColor: "#000" }}>
-    <Scenes />
+    <IntroLook><Scenes /></IntroLook>
+    <IntroFx />
     <Grain opacity={0.05} />
     <PartTails />
     <Pinned />

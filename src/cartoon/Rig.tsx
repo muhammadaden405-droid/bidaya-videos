@@ -109,10 +109,19 @@ const Mouth: React.FC<{ open: number; mood: Mood }> = ({ open, mood }) => {
   return <path d={d} stroke={ink} strokeWidth={mood === "tight" ? 2.8 : 2.2} fill="none" strokeLinecap="round" />;
 };
 
+// Opt-in polished cartoon look: thin ink outlines, a soft shadow and a warm rim light on the head, rim light down the
+// robe. Faces stay as they are (mouth only, no eyes). Off unless a scene turns it on.
+export const CartoonLook = React.createContext(false);
+const INK = "#2a1a14";
+const RIM = "#ffd79a";
+
 // A person ~260px tall at scale 1, feet at (0,0).
 export const Person: React.FC<{ pose: Pose; outfit: Outfit; flip?: boolean; mouth?: number; mood?: Mood; noShadow?: boolean; hold?: React.ReactNode }> = ({ pose, outfit, flip, mouth, mood, noShadow, hold }) => {
   const p = pose;
   const dark = "#2b1d18";
+  const anime = React.useContext(CartoonLook);
+  const cid = React.useId().replace(/:/g, "");
+  const line = anime ? { stroke: INK, strokeWidth: 2.4, strokeLinejoin: "round" as const } : {};
   return (
     <g transform={`scale(${flip ? -1 : 1} 1)`}>
       {outfit.aura ? (
@@ -131,8 +140,9 @@ export const Person: React.FC<{ pose: Pose; outfit: Outfit; flip?: boolean; mout
         {outfit.cape ? <path d="M -30 -200 Q -60 -120 -48 -70 L 26 -80 L 30 -200 Z" fill={outfit.cape} /> : null}
         {outfit.hood ? <path d="M -34 -214 Q -70 -120 -52 -40 L 34 -46 Q 44 -140 30 -214 Z" fill={outfit.hood} /> : null}
         {/* robe */}
-        <path d="M -30 -206 Q 0 -216 30 -206 L 40 -66 Q 0 -56 -40 -66 Z" fill={outfit.robe} />
-        <path d="M -30 -206 Q -14 -210 0 -212 L -4 -64 Q -24 -62 -40 -66 Z" fill={outfit.robeShade} opacity={0.5} />
+        <path d="M -30 -206 Q 0 -216 30 -206 L 40 -66 Q 0 -56 -40 -66 Z" fill={outfit.robe} {...line} />
+        <path d="M -30 -206 Q -14 -210 0 -212 L -4 -64 Q -24 -62 -40 -66 Z" fill={outfit.robeShade} opacity={anime ? 0.75 : 0.5} />
+        {anime ? <path d="M 29 -204 L 39 -68" stroke={RIM} strokeWidth={4} opacity={0.85} strokeLinecap="round" /> : null}
         <rect x={-34} y={-142} width={68} height={10} rx={4} fill={outfit.robeShade} />
         {outfit.royal ? (
           <g>
@@ -154,10 +164,19 @@ export const Person: React.FC<{ pose: Pose; outfit: Outfit; flip?: boolean; mout
         {outfit.royal && outfit.cape ? <path d="M -36 -214 Q 0 -196 36 -214 Q 30 -196 0 -190 Q -30 -196 -36 -214 Z" fill="#f2ede2" stroke="#d6cdb9" strokeWidth={2} /> : null}
         {/* head */}
         <g transform={`translate(0 -232) rotate(${p.head})`}>
-          <circle cx={0} cy={0} r={30} fill={outfit.skin} />
+          <circle cx={0} cy={0} r={30} fill={outfit.skin} {...line} />
+          {anime ? (
+            <g>
+              <clipPath id={`hd${cid}`}><circle cx={0} cy={0} r={29} /></clipPath>
+              <g clipPath={`url(#hd${cid})`}>
+                <path d="M -6 -32 C 10 -20 12 18 -6 32 L 34 32 L 34 -32 Z" fill="#000" opacity={0.16} />
+              </g>
+              <path d="M -26 -15 A 30 30 0 0 0 -14 26" fill="none" stroke={RIM} strokeWidth={3.5} opacity={0.8} strokeLinecap="round" />
+            </g>
+          ) : null}
           {outfit.wrap ? (
             <>
-              <path d="M -32 -2 Q -34 -38 0 -40 Q 34 -38 32 -2 Q 0 -14 -32 -2 Z" fill={outfit.wrap} />
+              <path d="M -32 -2 Q -34 -38 0 -40 Q 34 -38 32 -2 Q 0 -14 -32 -2 Z" fill={outfit.wrap} {...line} />
               {/* with a mouth on the face side, the wrap tail hangs at the back of the head */}
               <path d="M 26 -6 Q 40 20 30 46 L 22 44 Q 28 20 18 0 Z" fill={outfit.wrap} transform={mouth !== undefined || mood ? "scale(-1 1)" : undefined} />
             </>
