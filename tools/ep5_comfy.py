@@ -11,7 +11,7 @@ import argparse, json, os, shutil, time, urllib.request, uuid
 
 HOST = "http://127.0.0.1:8188"
 COMFY = os.environ.get("COMFY_DIR", "/home/user/tools/ComfyUI")
-NEG = ("eyes, visible eyes, pupils, eyelashes, glowing eyes, crown, jewelry, silver frame, metal frame, ornament on stone, "
+NEG = ("hood, hooded cloak, chinese clothes, frog buttons, kimono, white robe, gold robe, eyes, visible eyes, pupils, eyelashes, glowing eyes, crown, jewelry, silver frame, metal frame, ornament on stone, "
        "crowd, extra people, multiple people, text, watermark, signature, logo, pagoda, cherry blossoms, japanese architecture, "
        "low quality, worst quality, blurry face, bad hands, extra fingers, missing fingers, deformed, lowres, jpeg artifacts")
 
