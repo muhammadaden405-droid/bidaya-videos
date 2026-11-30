@@ -6,6 +6,7 @@ import { Ep4AnimeAI, ANIME_AI_LEN } from "./ep4anime/AnimeAI";
 import { Ep5Guide, Ep5Pilot, EP5_PILOT_LENGTH } from "./ep5/Pilot";
 import { KahfTest, KAHF_TEST_LEN } from "./kahf/Test";
 import { KahfTestH, KAHF_H_LEN } from "./kahf/TestH";
+import { KahfTrailer, KAHF_TRAILER_LEN } from "./kahf/Trailer";
 import { Ep4ShortCard, EP4_SHORTS, CTA_LEN as EP4_CTA } from "./ep4/Shorts";
 import { Ep2, Ep2Part, Ep2Hooks, Ep2Outro, EP2_READY, EP2_PARTS, EP2_HOOKS_LENGTH, EP2_OUTRO_LEN } from "./ep2/Episode";
 import React from "react";
@@ -121,6 +122,7 @@ export const MyComposition = () => (
     {EP4_SHORTS.map((s) => <Composition key={s.id} id={`Ep4ShortCard-${s.id.replace("Ep4Short-", "")}`} component={Ep4ShortCard} defaultProps={{ tease: s.tease }} durationInFrames={EP4_CTA} fps={30} width={1080} height={1920} />)}
     <Composition id="Ep4AnimeAI" component={Ep4AnimeAI} durationInFrames={ANIME_AI_LEN} fps={30} width={1080} height={1920} />
     <Composition id="Ep5Pilot" component={Ep5Pilot} durationInFrames={EP5_PILOT_LENGTH} fps={30} width={1080} height={1920} />
+    <Composition id="KahfTrailer" component={KahfTrailer} durationInFrames={KAHF_TRAILER_LEN} fps={30} width={1080} height={1920} />
     <Composition id="KahfTestH" component={KahfTestH} durationInFrames={KAHF_H_LEN} fps={30} width={1920} height={1080} />
     <Composition id="KahfTest" component={KahfTest} durationInFrames={KAHF_TEST_LEN} fps={30} width={1080} height={1920} />
     <Composition id="Ep5Guide" component={Ep5Guide} durationInFrames={EP5_PILOT_LENGTH} fps={30} width={1080} height={1920} />
