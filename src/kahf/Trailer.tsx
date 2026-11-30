@@ -1,42 +1,33 @@
 import React from "react";
-import { AbsoluteFill, Html5Audio, Img, OffthreadVideo, Sequence, interpolate, random, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Html5Audio, Img, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { display, sans } from "../fonts";
 import { MovingMark, Watermark } from "../ep4/Episode";
 
 // Companions of the Cave, 15 s trailer (9:16). Six smooth PS2-style Blender shots (blender/kahf-trailer, rendered at
 // 540x960 and scaled up with hard pixels) cut into quick shots: wides and punch-ins from the same footage, whip-pans and
-// flash cuts, a rapid montage, then the title. No music: real sounds only. Never says how many young men (18:22).
+// flash cuts, then the title. No music: real sounds only. Never says how many young men (18:22).
 export const KAHF_TRAILER_LEN = 450;
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 type Cut = { at: number; len: number; shot: number; from: number; z: number; fx: number; fy: number; t?: "whip" | "flash" };
 // fx/fy: where the punch-in is centred (0..1 of the frame)
+// each scene video already holds 2-3 camera angles (Blender switches cameras on markers); scenes change with a whip or flash
 const CUTS: Cut[] = [
-  { at: 0, len: 22, shot: 1, from: 0, z: 1.0, fx: 0.5, fy: 0.5 },
-  { at: 22, len: 18, shot: 1, from: 24, z: 1.55, fx: 0.5, fy: 0.72, t: "whip" },
-  { at: 40, len: 20, shot: 1, from: 40, z: 1.3, fx: 0.5, fy: 0.3 },
-  { at: 60, len: 20, shot: 2, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "flash" },
-  { at: 80, len: 20, shot: 2, from: 34, z: 1.7, fx: 0.52, fy: 0.36 },
-  { at: 100, len: 18, shot: 3, from: 8, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
-  { at: 118, len: 17, shot: 3, from: 32, z: 1.45, fx: 0.5, fy: 0.78 },
-  { at: 135, len: 20, shot: 3, from: 52, z: 1.15, fx: 0.5, fy: 0.5 },
-  { at: 155, len: 23, shot: 4, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
-  { at: 178, len: 20, shot: 4, from: 30, z: 1.5, fx: 0.5, fy: 0.8 },
-  { at: 198, len: 27, shot: 4, from: 46, z: 1.35, fx: 0.5, fy: 0.42 },
-  { at: 225, len: 25, shot: 5, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "flash" },
-  { at: 250, len: 22, shot: 5, from: 28, z: 1.6, fx: 0.5, fy: 0.75 },
-  { at: 272, len: 28, shot: 5, from: 46, z: 1.1, fx: 0.45, fy: 0.5 },
-  { at: 300, len: 30, shot: 6, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
-  { at: 330, len: 30, shot: 6, from: 28, z: 1.35, fx: 0.5, fy: 0.45 },
+  { at: 0, len: 60, shot: 1, from: 0, z: 1.0, fx: 0.5, fy: 0.5 },
+  { at: 60, len: 60, shot: 2, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "flash" },
+  { at: 120, len: 75, shot: 3, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
+  { at: 195, len: 75, shot: 4, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
+  { at: 270, len: 75, shot: 5, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "flash" },
+  { at: 345, len: 60, shot: 6, from: 0, z: 1.0, fx: 0.5, fy: 0.5, t: "whip" },
 ];
-// the rapid montage (360-405): 5-frame flashes of the strongest moments
-const MONTAGE: [number, number, number][] = [[1, 50, 1.2], [2, 55, 1.8], [3, 60, 1.3], [4, 70, 1.4], [5, 60, 1.5], [6, 55, 1.2], [1, 30, 1.6], [5, 20, 1.3], [4, 20, 1.2]];
+// camera cuts inside the scene videos (timeline frames), for a soft whoosh on each
+const CAM_CUTS = [20, 40, 80, 100, 145, 170, 220, 245, 295, 320, 375];
 const CAPS: [number, number, string][] = [
   [4, 58, "A whole city bowed to idols."],
-  [62, 98, "A few young men refused."],
-  [104, 153, "They fled with their faith…"],
-  [158, 222, "…into a cave."],
-  [228, 298, "They slept…"],
-  [304, 358, "…309 years."],
+  [62, 118, "A few young men refused."],
+  [124, 193, "They fled with their faith…"],
+  [199, 268, "…into a cave."],
+  [274, 343, "They slept…"],
+  [349, 403, "…309 years."],
 ];
 
 const Frame: React.FC<{ shot: number; from: number; z: number; fx: number; fy: number; len: number; t?: Cut["t"] }> = ({ shot, from, z, fx, fy, len, t }) => {
@@ -94,23 +85,18 @@ export const KahfTrailer: React.FC = () => (
         <Frame {...c} />
       </Sequence>
     ))}
-    {MONTAGE.map(([shot, from, z], i) => (
-      <Sequence key={`m${i}`} from={360 + i * 5} durationInFrames={5}>
-        <Frame shot={shot} from={from} z={z} fx={0.4 + random(`mx${i}`) * 0.2} fy={0.4 + random(`my${i}`) * 0.25} len={5} t={i % 2 ? "flash" : undefined} />
-      </Sequence>
-    ))}
     <Sequence from={405} durationInFrames={45}><Title /></Sequence>
     <Caption />
     <AbsoluteFill style={{ pointerEvents: "none", background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.5) 100%)" }} />
     <Watermark />
     <MovingMark />
     {/* real sounds, no music */}
-    <Sequence durationInFrames={100}><Html5Audio src={sfx("busy-market-crowd-murmur-walla-01")} volume={(f) => 0.3 * interpolate(f, [80, 100], [1, 0], clamp)} /></Sequence>
-    <Sequence from={100} durationInFrames={55}><Html5Audio src={sfx("footsteps-stone-01")} volume={0.45} /></Sequence>
-    <Sequence from={155} durationInFrames={70}><Html5Audio src={sfx("blizzard-wind-01")} volume={0.16} /></Sequence>
-    <Sequence from={225} durationInFrames={135}><Html5Audio src={sfx("cave-ambience-01")} volume={0.35} /></Sequence>
+    <Sequence durationInFrames={120}><Html5Audio src={sfx("busy-market-crowd-murmur-walla-01")} volume={(f) => 0.3 * interpolate(f, [100, 120], [1, 0], clamp)} /></Sequence>
+    <Sequence from={120} durationInFrames={75}><Html5Audio src={sfx("footsteps-stone-01")} volume={0.45} /></Sequence>
+    <Sequence from={195} durationInFrames={75}><Html5Audio src={sfx("blizzard-wind-01")} volume={0.16} /></Sequence>
+    <Sequence from={270} durationInFrames={135}><Html5Audio src={sfx("cave-ambience-01")} volume={0.35} /></Sequence>
     {CUTS.filter((c) => c.t === "whip").map((c) => <Sequence key={`w${c.at}`} from={Math.max(0, c.at - 3)}><Html5Audio src={sfx("short-video-whoosh-01")} volume={0.3} /></Sequence>)}
-    {[360, 370, 380, 390].map((a) => <Sequence key={`mw${a}`} from={a}><Html5Audio src={sfx("short-video-whoosh-01")} volume={0.18} /></Sequence>)}
+    {CAM_CUTS.map((a) => <Sequence key={`cw${a}`} from={a - 2}><Html5Audio src={sfx("short-video-whoosh-01")} volume={0.12} /></Sequence>)}
     <Sequence from={405}><Html5Audio src={sfx("stone-door-grind-02")} volume={0.55} /></Sequence>
     <Sequence from={406}><Html5Audio src={sfx("rock-crumbling-01")} volume={0.3} /></Sequence>
   </AbsoluteFill>

@@ -281,7 +281,7 @@ def skirt(h, rig, color, top=1.02, bottom=0.12, r1=0.2, r2=0.34, name="Skirt"):
     return s
 
 
-def eye_band(h, rig):
+def eye_band(h, rig, color="#0b0909", puff=0.004, smooth=0, name="EyeBand"):
     """series rule, no eyes: the face's own skin around the eye line, copied, pushed 4 mm out and coloured near-black.
     Same armature and weights as the body, so it stays on the face in every frame."""
     eb = [b for b in rig.data.bones if b.name in ("eye.L", "eye.R")]
@@ -290,7 +290,7 @@ def eye_band(h, rig):
     ez = sum((rig.matrix_world @ b.head_local).z for b in eb) / len(eb) if eb else hz0 + 0.42 * (hz1 - hz0)
     r = h.copy()
     r.data = h.data.copy()
-    r.name = "EyeBand"
+    r.name = name
     bpy.context.collection.objects.link(r)
     bpy.context.view_layer.objects.active = r
     if r.data.shape_keys:                      # bake the body shape (height, muscle...) before cutting by height
@@ -308,18 +308,24 @@ def eye_band(h, rig):
         if not any(gi.get(gr.group, "") == "body" for gr in dv.groups):
             continue
         co = h.matrix_world @ v.co
-        if abs(co.z - ez) < 0.026 and co.z > hz0 and co.y < (rig.matrix_world @ hb.head_local).y - 0.035:
+        if abs(co.z - ez) < (0.026 if not smooth else 0.032) and co.z > hz0 and co.y < (rig.matrix_world @ hb.head_local).y - 0.035:
             keep.add(v.index)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in keep], context="VERTS")
+    if smooth:                                 # no eyes: iron the eyelids and sockets flat, keep the patch's edge in place
+        inner = [v for v in bm.verts if not v.is_boundary]
+        for _ in range(smooth):
+            bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.to_mesh(r.data)
     bm.free()
     r.data.materials.clear()
-    r.data.materials.append(pbr("EyeShadow", "#0b0909", rough=1.0))
+    r.data.materials.append(pbr("EyeShadow", color, rough=1.0) if not smooth else pbr("EyeSkin", color, rough=0.6, noise=0.12, scale=60))
+    for p in r.data.polygons:
+        p.use_smooth = False
     for mod in list(r.modifiers):
         if mod.type != "ARMATURE":
             r.modifiers.remove(mod)
     d = r.modifiers.new("Puff", "DISPLACE")
-    d.strength, d.mid_level = 0.004, 0.0
+    d.strength, d.mid_level = puff, 0.0
     bpy.context.view_layer.objects.active = r
     while r.modifiers[0].name != "Puff":
         bpy.ops.object.modifier_move_up(modifier="Puff")

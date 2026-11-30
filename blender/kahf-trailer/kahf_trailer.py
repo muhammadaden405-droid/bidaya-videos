@@ -32,14 +32,14 @@ YOUTH = {
     1: dict(height=0.55, muscle=0.55, weight=0.45, skin="#9a6a48", beard="short", robe="#24406e", wrap="#eee5cf", sash="#6d4a2c"),
     2: dict(height=0.72, muscle=0.85, weight=0.62, skin="#7a4e33", beard="full", robe="#4f5a2f", wrap="#8a6a45", sash="#5a4636"),
     3: dict(height=0.32, muscle=0.35, weight=0.35, skin="#a67550", beard="none", robe="#8a3f2a", wrap="#d8c59a", sash="#6b5233"),
-    4: dict(height=0.6, muscle=0.5, weight=0.42, skin="#8e5e3e", beard="full", robe="#3a3c44", wrap="#55575e", sash="#26324f", satchel=True),
+    4: dict(height=0.6, muscle=0.5, weight=0.42, skin="#8e5e3e", beard="full", robe="#3a3c44", wrap="#55575e", sash="#26324f"),
 }
 CROWD = [("#6b5a45", "#cbb896", "#a67550"), ("#5c5247", "#8c7a5e", "#7a4e33"), ("#75644c", "#b7a37f", "#8e5e3e")]
 
 
 def person(robe_c, wrap_c, skin, beard="full", height=0.5, muscle=0.5, weight=0.5, sash_c=None, satchel=False):
     h, rig = L.human(gender=1.0, muscle=muscle, weight=weight, height=height, skin=skin, hair="#17110d", beard_style=beard)
-    L.eye_band(h, rig)
+    L.eye_band(h, rig, color=skin, puff=0.007, smooth=14, name="EyeSkin")       # no eyes: the sockets smoothed into plain skin
     L.robe(h, rig, robe_c, name="Robe")
     L.skirt(h, rig, robe_c, name="Skirt")
     L.head_wrap(h, rig, wrap_c)
@@ -90,12 +90,12 @@ def kneel(rig, frame, bow=0.0):
         L.pose_key(rig, f"upperleg01.{side}", L.rot3(lax, lsg * (8 + 52 * bow)), frame)
         L.pose_key(rig, f"lowerleg01.{side}", L.rot3(lax, -lsg * (95 + 40 * bow)), frame)
     ax, sg = AXS["spine"]
-    for b, k in (("spine03", 0.45), ("spine02", 0.35), ("spine01", 0.2)):
-        L.pose_key(rig, b, L.rot3(ax, sg * 95 * k * bow), frame)
+    for b, k in (("spine03", 0.45), ("spine02", 0.35), ("spine01", 0.25)):
+        L.pose_key(rig, b, L.rot3(ax, sg * 120 * k * bow), frame)
     L.pose_key(rig, "neck01", L.rot3(ax, sg * 15 * bow), frame)
     for side, s in (("L", 1), ("R", -1)):
-        L.pose_key(rig, f"upperarm01.{side}", (-75 * bow, 0, -40 * s), frame)
-        L.pose_key(rig, f"lowerarm01.{side}", (-25 * bow, 0, 0), frame)
+        L.pose_key(rig, f"upperarm01.{side}", (55 * bow, 0, -40 * s), frame)
+        L.pose_key(rig, f"lowerarm01.{side}", (10 * bow, 0, 0), frame)
     rig.location.z = -0.40 - 0.18 * bow
     rig.keyframe_insert("location", index=2, frame=frame)
 
@@ -144,7 +144,7 @@ def crowd_grid(variants_up, variants_down, x0, x1, y0, y1, dx=0.8, dy=1.15, wave
     while y < y1:
         x = x0
         while x <= x1:
-            k = random.randrange(len(variants_up))
+            k = random.randrange(len(variants_up or variants_down))
             jx, jy = random.uniform(-0.12, 0.12), random.uniform(-0.12, 0.12)
             rz = math.radians(random.uniform(-8, 8) + (0 if face_y < 0 else 180))
             for vset, show_from, show_to in ((variants_up, 1, wave_from + rows * wave_step if wave_step else (0 if variants_down else 10 ** 6)),
@@ -176,6 +176,9 @@ def crowd_grid(variants_up, variants_down, x0, x1, y0, y1, dx=0.8, dy=1.15, wave
 
 def idol(loc, scale=3.6):
     h, rig = L.human(gender=1.0, muscle=0.9, weight=0.6, height=0.7, skin="#9a8f80", beard_style="full")
+    L.robe(h, rig, "#9a8f80", name="IdolRobe")
+    L.skirt(h, rig, "#9a8f80", r2=0.42, name="IdolSkirt")
+    L.head_wrap(h, rig, "#9a8f80")
     for o in bpy.data.objects:
         if o.type == "MESH" and (o.parent == rig or o.find_armature() == rig):
             o.data.materials.clear()
@@ -257,6 +260,7 @@ def cliff(face_y, mouth_x=0.0):
     c.data.materials.append(ROCK)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1, location=(mouth_x, face_y - 0.05, 1.25))
     m = bpy.context.object
+    m.name = "CaveMouth"
     m.scale = (1.15, 0.5, 1.35)
     m.data.materials.append(L.pbr("CaveDark", "#050403", rough=1))
     rocks((0, face_y - 1.2, 0.3), 18, (7, 1.0, 0.2), 0.6)
@@ -267,6 +271,52 @@ def sun(dir_from, power=4.6, color="#ffd9a0"):
     s.data.angle = math.radians(1.5)
     s.data.use_shadow_jitter = False
     return s
+
+
+
+def cams(spec, end):
+    """several camera angles in one render: each camera is bound to a timeline marker, with its own move and depth of field.
+    spec: [(start, loc0, loc1, look0, look1, lens, focus_m, fstop), ...]"""
+    for i, (at, l0, l1, k0, k1, lens, focus, fstop) in enumerate(spec):
+        stop = spec[i + 1][0] - 1 if i + 1 < len(spec) else end
+        c = kit.camera(l0, k0, lens=lens, name=f"Cam{i}")
+        kit.key(c, "location", [(at, l0), (stop, l1)], ease="in_out")
+        kit.key(kit.aim(c), "location", [(at, k0), (stop, k1)], ease="in_out")
+        kit.depth_of_field(c, focus, fstop)
+        kit.shake(c, 0.006, 22)
+        m = sc.timeline_markers.new(f"cam{i}", frame=at)
+        m.camera = c
+    sc.camera = bpy.data.objects["Cam0"]
+
+
+def haze(color, ys, width=14, height=14, alpha=0.1):
+    """layered haze cards across the view: things further away fade into the air (depth)"""
+    for y in ys:
+        mat = bpy.data.materials.new(f"Haze{y}")
+        mat.use_nodes = True
+        nt = mat.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        em = nt.nodes.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = kit.rgb(color)
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        mx = nt.nodes.new("ShaderNodeMixShader")
+        mx.inputs[0].default_value = alpha
+        nt.links.new(tr.outputs[0], mx.inputs[1])
+        nt.links.new(em.outputs[0], mx.inputs[2])
+        nt.links.new(mx.outputs[0], out.inputs[0])
+        kit._blended(mat)
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(0, y, height / 2 - 0.5))
+        o = bpy.context.object
+        o.scale = (width, height, 1)
+        o.rotation_euler = (math.radians(90), 0, 0)
+        o.data.materials.append(mat)
+        o.visible_shadow = False
+
+
+def dust_near(center, n=60):
+    kit.motes(count=n, center=center, spread=(3.0, 4.0, 2.0), size=0.007, color="#ffe9c8", strength=2.5)
 
 
 # ======================================================================================== the shots
@@ -287,9 +337,11 @@ if SHOT == 1:
     up = crowd_variants(0.0)
     down = crowd_variants(1.0)
     crowd_grid(up, down, -1.8, 1.8, 10, 29, wave_from=8, wave_step=2, face_y=1)
-    cam = kit.camera((0.6, 3.0, 5.5), (0, 24, 2.0), lens=28)
-    kit.key(cam, "location", [(1, (0.6, 3.0, 5.5)), (END, (0.2, 8.5, 2.6))], ease="in_out")
-    kit.key(kit.aim(cam), "location", [(1, (0, 24, 2.2)), (END, (0, 32, 4.5))], ease="in_out")
+    haze("#cfe0f0", (20, 27, 33), alpha=0.1)
+    dust_near((0.3, 9, 1.5))
+    cams([(1, (0.6, 3.0, 6.0), (0.4, 6.0, 4.4), (0, 24, 2.2), (0, 28, 3.0), 28, 18, 8.0),
+          (21, (0.4, 11.0, 0.6), (0.2, 13.0, 0.7), (0, 30, 1.8), (0, 30, 2.6), 24, 6, 2.0),
+          (41, (1.5, 26.5, 1.2), (1.2, 27.5, 1.4), (0, 34, 6.5), (0, 34, 7.6), 30, 9, 4.0)], END)
 
 if SHOT == 2:
     # among the bowed crowd, one young man still standing; another further back, half hidden
@@ -310,9 +362,11 @@ if SHOT == 2:
     y3.rotation_euler = (0, 0, math.radians(-15))
     L.stand(y3, 1)
     idol((0, 34, 0))
-    cam = kit.camera((0.9, 4.8, 1.0), (0.15, 9.0, 1.4), lens=35)
-    kit.key(cam, "location", [(1, (0.9, 4.8, 1.0)), (END, (0.35, 7.6, 1.55))], ease="expo")
-    kit.key(kit.aim(cam), "location", [(1, (0.15, 9.0, 1.3)), (END, (0.15, 9.0, 1.62))], ease="expo")
+    haze("#cfe0f0", (20, 27, 33), alpha=0.1)
+    dust_near((0.4, 7, 1.4))
+    cams([(1, (1.2, 4.2, 0.7), (0.7, 6.0, 0.9), (0.15, 9, 1.3), (0.15, 9, 1.4), 35, 4.0, 2.2),
+          (21, (0.9, 8.3, 1.62), (0.75, 8.5, 1.62), (0.15, 9, 1.62), (0.15, 9, 1.62), 55, 0.9, 2.0),
+          (41, (0.2, 7.4, 0.35), (0.15, 7.7, 0.4), (0.15, 9.5, 2.3), (0.15, 9.5, 2.6), 24, 1.8, 2.8)], END)
 
 if SHOT == 3:
     # dusk: they slip away down the street, backs to us, overlapping
@@ -323,10 +377,11 @@ if SHOT == 3:
     for n, (x, y, off) in zip((1, 2, 3, 4), ((-0.25, 6.0, 0), (0.45, 7.1, 7), (-0.75, 7.8, 13), (0.95, 5.6, 4))):
         r = youth(n)
         walk_away(r, 1 + off % 5, END, x, y)
-    cam = kit.camera((0.1, 2.6, 1.2), (0.1, 9, 1.5), lens=30)
-    kit.key(cam, "location", [(1, (0.1, 2.6, 1.2)), (END, (0.1, 2.6 + 1.0 / 30 * END, 1.3))], ease="linear")
-    kit.key(kit.aim(cam), "location", [(1, (0.1, 9, 1.5)), (END, (0.1, 9 + 1.0 / 30 * END, 1.5))], ease="linear")
-    kit.shake(cam, 0.01, 20)
+    haze("#e8a070", (16, 24, 32), alpha=0.12)
+    dust_near((0.2, 8, 1.2))
+    cams([(1, (0.1, 2.6, 1.2), (0.1, 3.4, 1.25), (0.1, 9, 1.5), (0.1, 9.8, 1.5), 30, 4.5, 4.0),
+          (26, (-1.9, 7.0, 0.45), (-1.9, 8.0, 0.45), (0.1, 7.6, 0.6), (0.1, 8.6, 0.6), 35, 2.0, 2.2),
+          (51, (0.3, 13.5, 1.7), (0.3, 13.2, 1.7), (0.1, 8.8, 1.5), (0.1, 9.3, 1.5), 45, 4.3, 2.8)], END)
 
 if SHOT == 4:
     # a rocky mountainside at dusk, the cave mouth; the young men climb into it, the dog follows
@@ -345,8 +400,16 @@ if SHOT == 4:
         walk_away(r, 1 + off, END, x, y, speed=0.9 / 30)
     d = dog((0.0, 0.4, 0), rz=math.radians(180), lying=False)
     kit.key(d, "location", [(1, (0.0, 0.4, 0)), (END, (0.1, 0.4 + 0.9 / 30 * END, 0))], ease="linear")
-    cam = kit.camera((1.6, -2.4, 0.7), (0, 5.0, 1.5), lens=24)
-    kit.key(cam, "location", [(1, (1.6, -2.4, 0.7)), (END, (0.9, -0.6, 0.95))], ease="in_out")
+    mouth = bpy.data.objects["CaveMouth"]                 # the last angle looks out from inside the mouth
+    mouth.hide_render = False
+    mouth.keyframe_insert("hide_render", frame=1)
+    mouth.hide_render = True
+    mouth.keyframe_insert("hide_render", frame=51)
+    haze("#e8a070", (4.8,), width=20, alpha=0.06)
+    dust_near((0.5, 1.0, 1.0))
+    cams([(1, (1.6, -2.4, 0.7), (1.3, -1.8, 0.8), (0, 5, 1.5), (0, 5, 1.5), 24, 5, 5.0),
+          (26, (0.9, 0.6, 0.25), (0.9, 1.5, 0.25), (0.1, 1.6, 0.3), (0.1, 2.5, 0.3), 35, 1.2, 2.0),
+          (51, (0.1, 6.45, 1.1), (0.1, 6.4, 1.1), (0.3, 1.5, 1.2), (0.3, 1.5, 1.2), 24, 3.0, 3.5)], END)
 
 if SHOT == 5:
     # inside the cave: the sleepers in the dark, the dog stretched at the entrance, sunlight sliding past them
@@ -381,8 +444,10 @@ if SHOT == 5:
     con = sb.constraints[0]
     sb.constraints.remove(con)
     kit.key(sb, "rotation_euler", [(1, kit.rot(70, 0, -40)), (END, kit.rot(70, 0, 40))], ease="linear")
-    cam = kit.camera((0.2, 3.6, 1.2), (0, -4, 0.8), lens=22)
-    kit.key(cam, "location", [(1, (0.2, 3.6, 1.2)), (END, (-0.6, 3.0, 1.0))], ease="in_out")
+    dust_near((0.2, -1, 1.2), 80)
+    cams([(1, (0.2, 3.6, 1.2), (-0.2, 3.3, 1.1), (0, -4, 0.8), (0, -4, 0.8), 22, 2.5, 2.8),
+          (26, (1.0, -4.2, 0.35), (0.8, -4.4, 0.35), (0.2, -5.3, 0.2), (0.2, -5.3, 0.2), 35, 1.1, 2.0),
+          (51, (0.2, 1.9, 2.9), (0.4, 2.1, 2.7), (0.1, 2.0, 0.0), (0.1, 2.0, 0.0), 24, 2.7, 3.0)], END)
 
 if SHOT == 6:
     # time-lapse at the cave mouth: day and night flash past, the sun wheels over, plants creep over the entrance
@@ -405,7 +470,7 @@ if SHOT == 6:
     sb.constraints.remove(sb.constraints[0])
     kit.key(sb, "rotation_euler", [(1, kit.rot(20, 0, -80)), (END, kit.rot(20, 0, 80 + 360 * 4))], ease="linear")
     kit.key(sb.data, "energy", [(fr, 4.6 if k % 2 == 0 else 1.1) for k, fr in enumerate(range(1, END + 1, 6))], ease="in_out")
-    cam = kit.camera((0.5, -3.5, 1.2), (0, 4.2, 1.4), lens=30)
-    kit.key(cam, "location", [(1, (0.5, -3.5, 1.2)), (END, (0.2, -1.6, 1.3))], ease="in_out")
+    cams([(1, (0.5, -3.5, 1.2), (0.2, -2.6, 1.3), (0, 4.2, 1.4), (0, 4.2, 1.4), 30, 6.5, 6.0),
+          (31, (1.5, -6, 2.5), (3, -14, 6), (0, 4, 2.5), (0, 4, 4), 24, 12, 8.0)], END)
 
 kit.post(bloom=0.12, vignette=0.35, grain=0.02)
