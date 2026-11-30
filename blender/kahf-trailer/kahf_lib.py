@@ -130,8 +130,7 @@ def street(y0=-8.0, y1=40.0, far=42):
             if random.random() < 0.75:
                 box("Door", (0.12, 1.0, 2.1), (fx - side * 0.03, y + w * 0.5, 1.05), random.choice(DOORS))
             if random.random() < 0.55:                            # a cloth awning over the street side
-                aw = box("Awning", (1.3, random.uniform(1.6, 2.6), 0.03), (fx - side * 0.62, y + w * random.uniform(0.3, 0.7), random.uniform(2.3, 2.7)), random.choice(CLOTH))
-                aw.rotation_euler = (0, math.radians(side * 14), 0)
+                box("Hanging", (0.03, random.uniform(0.7, 1.1), random.uniform(1.2, 1.8)), (fx - side * 0.03, y + w * random.uniform(0.2, 0.8), random.uniform(2.2, 2.8)), random.choice(CLOTH))
             for k in range(random.randint(0, 2)):                 # clay pots by the walls
                 bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=random.uniform(0.15, 0.25), depth=random.uniform(0.35, 0.6), location=(fx - side * 0.35, y + random.uniform(0.5, w - 0.5), 0.25))
                 bpy.context.object.data.materials.append(POT)
@@ -206,7 +205,8 @@ def robe(h, rig, color, puff=0.022, name="Robe"):
     drop = []
     for v in me.vertices:
         co = h.matrix_world @ v.co
-        cut = co.z > neck_z or co.z < 0.16 or (body_idx and not any(gr.group in body_idx for gr in v.groups))
+        sh_x = abs((M @ rig.data.bones["upperarm01.L"].head_local).x) - 0.01
+        cut = co.z > neck_z or co.z < 0.16 or (body_idx and not any(gr.group in body_idx for gr in v.groups)) or abs(co.x) < sh_x
         for w, el in wr:
             if (co - el).dot((w - el).normalized()) > (w - el).length - 0.02 and (co - w).length < 0.35:
                 cut = True
@@ -235,17 +235,69 @@ def robe(h, rig, color, puff=0.022, name="Robe"):
         if mod.type != "ARMATURE":
             r.modifiers.remove(mod)
     d = r.modifiers.new("Puff", "DISPLACE")
-    d.strength, d.mid_level = puff, 0.0
-    r.modifiers.new("PS2", "DECIMATE").ratio = 0.25
+    d.strength, d.mid_level = max(puff, 0.045), 0.0
+    sm = r.modifiers.new("Loose", "SMOOTH")            # cloth hangs over the body: no chest or stomach shapes show
+    sm.factor, sm.iterations = 1.0, 32
+    r.modifiers.new("PS2", "DECIMATE").ratio = 0.3
     for p in me.polygons:
         p.use_smooth = False
     bpy.context.view_layer.objects.active = r
     while r.modifiers[0].name != "Puff":
         bpy.ops.object.modifier_move_up(modifier="Puff")
+    while r.modifiers[1].name != "Loose":
+        bpy.ops.object.modifier_move_up(modifier="Loose")
+    tunic(h, rig, me.materials[0])
+    nb = rig.data.bones["neck01"]                      # a cloth collar hides the cut edge at the neck
+    nc = rig.matrix_world @ nb.head_local
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.075, minor_radius=0.03, major_segments=16, minor_segments=6, location=nc + Vector((0, 0.005, 0.01)))
+    col = bpy.context.object
+    col.scale = (1.0, 0.9, 0.8)
+    col.data.materials.append(me.materials[0])
+    on_bone(col, rig, "neck01")
     return r
 
 
-def skirt(h, rig, color, top=1.02, bottom=0.12, r1=0.2, r2=0.34, name="Skirt"):
+def tunic(h, rig, mat):
+    """the robe over the chest and back: a plain tapered garment from the shoulders to below the waist, its weights
+    copied from the nearest body skin (so it bends with the spine), loose enough that no anatomy shows"""
+    M = rig.matrix_world
+    neck_z = (M @ rig.data.bones["neck01"].head_local).z
+    sh = abs((M @ rig.data.bones["upperarm01.L"].head_local).x)
+    top, bottom = neck_z + 0.01, 0.92
+    bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=0.27, radius2=sh * 1.12, depth=top - bottom, location=(0, 0.0, (top + bottom) / 2), end_fill_type="NOTHING")
+    t = bpy.context.object
+    t.name = "Tunic"
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.subdivide(number_cuts=6)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for v in t.data.vertices:
+        v.co.y *= 0.8                               # a little flatter front to back, still loose over the chest
+        k = (v.co.z + (top - bottom) / 2) / (top - bottom)
+        if k > 0.86:                                # round the shoulders in toward the neck
+            v.co.x *= 1 - (k - 0.86) * 2.4
+            v.co.y *= 1 - (k - 0.86) * 1.6
+    for g in h.vertex_groups:
+        t.vertex_groups.new(name=g.name)
+    dt = t.modifiers.new("W", "DATA_TRANSFER")
+    dt.object = h
+    dt.use_vert_data = True
+    dt.data_types_verts = {"VGROUP_WEIGHTS"}
+    dt.vert_mapping = "POLYINTERP_NEAREST"
+    dt.layers_vgroup_select_src = "ALL"
+    dt.layers_vgroup_select_dst = "NAME"
+    bpy.context.view_layer.objects.active = t
+    bpy.ops.object.modifier_apply(modifier="W")
+    am = t.modifiers.new("Armature", "ARMATURE")
+    am.object = rig
+    t.parent = rig
+    t.data.materials.append(mat)
+    t.modifiers.new("Thick", "SOLIDIFY").thickness = 0.01
+    for p in t.data.polygons:
+        p.use_smooth = False
+    return t
+
+
+def skirt(h, rig, color, top=1.02, bottom=0.12, r1=0.2, r2=0.40, name="Skirt"):
     """the long lower robe: a flared cone, its weights copied from the nearest body skin so it follows the legs"""
     bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=r2, radius2=r1, depth=top - bottom, location=(0, 0.01, (top + bottom) / 2), end_fill_type="NOTHING")
     s = bpy.context.object
@@ -267,6 +319,24 @@ def skirt(h, rig, color, top=1.02, bottom=0.12, r1=0.2, r2=0.34, name="Skirt"):
     dt.layers_vgroup_select_dst = "NAME"
     bpy.context.view_layer.objects.active = s
     bpy.ops.object.modifier_apply(modifier="W")
+    # one piece of cloth: each hem point follows both legs equally, so the skirt sways instead of splitting into trousers
+    vg = {g.name: g for g in s.vertex_groups}
+    pairs = [(n, n[:-2] + ".R") for n in vg if n.endswith(".L") and n[:-2] + ".R" in vg and ("leg" in n or "foot" in n or "pelvis" in n)]
+    for v in s.data.vertices:
+        for a_, b_ in pairs:
+            wa = wb = 0.0
+            try:
+                wa = vg[a_].weight(v.index)
+            except RuntimeError:
+                pass
+            try:
+                wb = vg[b_].weight(v.index)
+            except RuntimeError:
+                pass
+            if wa or wb:
+                m = (wa + wb) / 2
+                vg[a_].add([v.index], m, "REPLACE")
+                vg[b_].add([v.index], m, "REPLACE")
     am = s.modifiers.new("Armature", "ARMATURE")
     am.object = rig
     s.parent = rig
@@ -366,8 +436,8 @@ def beard(h, rig, color, style="full"):
             continue
         front = co.y < cy - 0.03
         jaw = style != "none" and co.z < mz - (0.012 if style == "full" else 0.03) and co.z > hz0 - (0.02 if style == "full" else -0.005)
-        side = abs(co.x) > 0.06 and co.z < ez - 0.01
-        back = co.y > cy + 0.01 and co.z < ez + 0.06
+        side = False
+        back = False                           # no hair patch at the back: its cut edge came out ragged; the turban covers it
         if (front and jaw) or side or back:
             keep.add(v.index)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in keep], context="VERTS")
@@ -387,6 +457,7 @@ def beard(h, rig, color, style="full"):
 
 def on_bone(obj, rig, bone):
     """parent an object to a bone, keeping where it is now"""
+    bpy.context.view_layer.update()            # scale/rotation set just before must be in matrix_world, or they are lost
     mw = obj.matrix_world.copy()
     obj.parent = rig
     obj.parent_type = "BONE"
@@ -398,19 +469,29 @@ def head_wrap(h, rig, color):
     hb = rig.pose.bones["head"]
     top = rig.matrix_world @ hb.tail
     base = rig.matrix_world @ hb.head
-    c = base.lerp(top, 0.62)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.085, minor_radius=0.032, location=c + Vector((0, 0.005, 0.0)))
-    t = bpy.context.object
-    t.scale = (1.0, 1.12, 0.9)
-    t.rotation_euler = (math.radians(-8), 0, 0)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=c + Vector((0, 0.01, 0.03)))
+    c = base.lerp(top, 0.66)
+    parts = []
+    for k, (dz, rad, tilt, roll) in enumerate(((-0.005, 0.088, -10, 4), (0.022, 0.083, 6, -5), (0.046, 0.072, -4, 7), (0.064, 0.055, 9, -3))):
+        bpy.ops.mesh.primitive_torus_add(major_radius=rad, minor_radius=0.019, major_segments=20, minor_segments=8,
+                                         location=c + Vector((0, 0.012, dz)))
+        t = bpy.context.object
+        t.scale = (1.0, 1.14, 0.95)
+        t.rotation_euler = (math.radians(tilt), math.radians(roll), math.radians(k * 37))
+        parts.append(t)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.085, location=c + Vector((0, 0.012, 0.035)))
     cap = bpy.context.object
-    cap.scale = (0.95, 1.08, 0.75)
+    cap.scale = (0.95, 1.1, 0.62)
+    parts.append(cap)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=c + Vector((0.02, 0.105, -0.09)))
+    tail = bpy.context.object                       # the loose end hanging down the back of the neck
+    tail.scale = (0.07, 0.012, 0.2)
+    tail.rotation_euler = (math.radians(12), 0, math.radians(6))
+    parts.append(tail)
     mat = pbr("Wrap", color, rough=0.9, noise=0.2, scale=50, bump=0.2)
-    for o in (t, cap):
+    for o in parts:
         o.data.materials.append(mat)
         for p in o.data.polygons:
-            p.use_smooth = True
+            p.use_smooth = False
         on_bone(o, rig, "head")
 
 
@@ -492,7 +573,7 @@ def walk(rig, start, end, period=30, step=0.6):
         for side, o in (("L", 0), ("R", math.pi)):
             p = ph + o
             lax, lsg = AX[f"leg.{side}"]
-            pose_key(rig, f"upperleg01.{side}", rot3(lax, lsg * 21 * math.sin(p)), f)
+            pose_key(rig, f"upperleg01.{side}", rot3(lax, lsg * 17 * math.sin(p)), f)
             pose_key(rig, f"lowerleg01.{side}", rot3(lax, -lsg * (6 + 34 * max(0.0, math.sin(p + 1.4)))), f)
             pose_key(rig, f"foot.{side}", rot3(lax, lsg * 10 * math.sin(p - 0.8)), f)
         arms_down(rig, f, swing=16 * math.sin(ph))

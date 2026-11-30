@@ -23,7 +23,7 @@ sys.path.insert(0, "/home/user/Blender Kit/shots/street-test")
 import kahf_lib as L  # noqa: E402  (needs kit.setup first: setup clears unused materials)
 
 STONE = L.pbr("Stone", "#9a8f80", rough=0.9, noise=0.4, scale=4, bump=0.4)
-ROCK = L.pbr("Rock", "#8a6f55", rough=0.95, noise=0.5, scale=1.5, bump=0.6)
+ROCK = L.pbr("Rock", "#8a6f55", rough=0.95, noise=0.6, scale=2.5, bump=1.0)
 DOG = L.pbr("Dog", "#b98a55", rough=0.85, noise=0.3, scale=30)
 GREEN = L.pbr("Plant", "#4f6b2e", rough=0.9, noise=0.4, scale=8)
 
@@ -137,7 +137,7 @@ def crowd_variants(bow):
     return out
 
 
-def crowd_grid(variants_up, variants_down, x0, x1, y0, y1, dx=0.8, dy=1.15, wave_from=0, wave_step=0, face_y=-1):
+def crowd_grid(variants_up, variants_down, x0, x1, y0, y1, dx=0.8, dy=1.15, wave_from=0, wave_step=0, face_y=-1, clear=()):
     """a kneeling crowd; with wave_step each row switches from upright to bowed a little after the one in front"""
     rows = 0
     y = y0
@@ -146,6 +146,9 @@ def crowd_grid(variants_up, variants_down, x0, x1, y0, y1, dx=0.8, dy=1.15, wave
         while x <= x1:
             k = random.randrange(len(variants_up or variants_down))
             jx, jy = random.uniform(-0.12, 0.12), random.uniform(-0.12, 0.12)
+            if any((x - cx) ** 2 + (y - cy) ** 2 < r ** 2 for cx, cy, r in clear):     # keep space around the standing young men
+                x += dx
+                continue
             rz = math.radians(random.uniform(-8, 8) + (0 if face_y < 0 else 180))
             for vset, show_from, show_to in ((variants_up, 1, wave_from + rows * wave_step if wave_step else (0 if variants_down else 10 ** 6)),
                                             (variants_down, (wave_from + rows * wave_step) if wave_step else 1, 10 ** 6)):
@@ -210,7 +213,7 @@ def rocks(center, n, spread, size, mat=None):
 
 def dog(loc, rz=0.0, lying=True):
     """a low-poly sandy dog; lying with its forelegs stretched out in front (al-Kahf 18:18)"""
-    root = kit.empty(loc, "Dog")
+    root = kit.empty((0, 0, 0), "Dog")
     parts = []
 
     def blob(p, s, prim="sphere"):
@@ -230,7 +233,7 @@ def dog(loc, rz=0.0, lying=True):
     blob((0, -0.36, z + 0.12), (0.1, 0.12, 0.1))                # head
     blob((0, -0.48, z + 0.09), (0.045, 0.09, 0.045))            # snout
     for sx in (-0.06, 0.06):
-        e = blob((sx, -0.34, z + 0.24), (0.035, 0.02, 0.07), "cone")
+        e = blob((sx, -0.34, z + 0.2), (0.022, 0.014, 0.045), "cone")
         if lying:
             blob((sx, -0.42, 0.05), (0.035, 0.22, 0.035), "cyl").rotation_euler = (math.radians(90), 0, 0)    # forelegs stretched
             blob((sx * 1.6, 0.3, 0.08), (0.05, 0.14, 0.06))     # folded hind legs
@@ -238,11 +241,21 @@ def dog(loc, rz=0.0, lying=True):
             blob((sx, -0.22, 0.2), (0.03, 0.03, 0.2), "cyl")
             blob((sx, 0.3, 0.2), (0.03, 0.03, 0.2), "cyl")
     blob((0, 0.45, z + 0.08), (0.025, 0.18, 0.025), "cyl").rotation_euler = (math.radians(60), 0, 0)          # tail
+    bpy.context.view_layer.update()            # the leg rotations must be in matrix_world before joining
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
     for o in parts:
-        kit.parent(o, root)
-        o.location = Vector(o.location) - Vector(loc)
-    root.rotation_euler = (0, 0, rz)
-    return root
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    d = bpy.context.object
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    d.name = "DogBody"
+    d.location = loc
+    d.rotation_euler = (0, 0, rz)
+    bpy.data.objects.remove(root, do_unlink=True)
+    return d
 
 
 def cliff(face_y, mouth_x=0.0):
@@ -351,7 +364,7 @@ if SHOT == 2:
     for o in [o for o in bpy.data.objects if o.type == "MESH" and (o.parent == tmp_rig or o.find_armature() == tmp_rig)] + [tmp_rig]:
         bpy.data.objects.remove(o, do_unlink=True)
     down = crowd_variants(1.0)
-    crowd_grid([], down, -2.0, 2.0, 6.5, 22, face_y=1)
+    crowd_grid([], down, -2.0, 2.0, 6.5, 22, face_y=1, clear=((0.15, 9.0, 1.0), (-1.3, 14.5, 0.9), (0.2, 7.6, 0.9)))
     y1 = youth(1)
     y1.location = (0.15, 9.0, 0)
     y1.rotation_euler = (0, 0, math.radians(10))
@@ -366,7 +379,7 @@ if SHOT == 2:
     dust_near((0.4, 7, 1.4))
     cams([(1, (1.2, 4.2, 0.7), (0.7, 6.0, 0.9), (0.15, 9, 1.3), (0.15, 9, 1.4), 35, 4.0, 2.2),
           (21, (0.9, 8.3, 1.62), (0.75, 8.5, 1.62), (0.15, 9, 1.62), (0.15, 9, 1.62), 55, 0.9, 2.0),
-          (41, (0.2, 7.4, 0.35), (0.15, 7.7, 0.4), (0.15, 9.5, 2.3), (0.15, 9.5, 2.6), 24, 1.8, 2.8)], END)
+          (41, (0.3, 7.7, 0.45), (0.25, 7.95, 0.5), (0.15, 9.3, 2.0), (0.15, 9.3, 2.3), 24, 1.5, 2.8)], END)
 
 if SHOT == 3:
     # dusk: they slip away down the street, backs to us, overlapping
@@ -414,7 +427,8 @@ if SHOT == 4:
 if SHOT == 5:
     # inside the cave: the sleepers in the dark, the dog stretched at the entrance, sunlight sliding past them
     w = sc.world.node_tree.nodes["Background"]
-    w.inputs["Color"].default_value = kit.rgb("#f2d9a8")
+    w.inputs["Color"].default_value = kit.rgb("#9a7550")
+    w.inputs["Strength"].default_value = 0.75
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
     bpy.context.object.data.materials.append(ROCK)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=5, location=(0, 0, 0))
@@ -432,22 +446,31 @@ if SHOT == 5:
     L.calibrate(tmp_rig)
     for o in [o for o in bpy.data.objects if o.type == "MESH" and (o.parent == tmp_rig or o.find_armature() == tmp_rig)] + [tmp_rig]:
         bpy.data.objects.remove(o, do_unlink=True)
-    for n, (x, y, rz) in zip((1, 3, 2, 4), ((-1.9, 1.2, 80), (-0.6, 2.4, 95), (1.0, 1.6, 100), (2.6, 2.8, 85))):
+    for n, (x, y, rz, side) in zip((1, 3, 2, 4), ((-1.8, 0.9, 92, 1), (-0.6, 1.6, 85, -1), (0.6, 1.0, 95, 1), (1.8, 1.7, 88, -1))):
         r = youth(n)
         L.arms_down(r, 1)
-        r.rotation_euler = (math.radians(90), 0, math.radians(rz))
-        r.location = (x, y, 0.16)
+        for sd in ("L", "R"):                                          # asleep on the side, knees drawn up a little
+            lax, lsg = L.AX[f"leg.{sd}"]
+            L.pose_key(r, f"upperleg01.{sd}", L.rot3(lax, lsg * 35), 1)
+            L.pose_key(r, f"lowerleg01.{sd}", L.rot3(lax, -lsg * 45), 1)
+        r.rotation_euler = (0, math.radians(90 * side), math.radians(rz))
+        r.location = (x, y, 0.2)
     dog((0.2, -5.2, 0), rz=math.radians(180))
-    fl = kit.light("AREA", (0, 2.5, 3.8), (0, 1.5, 0), 140, "#ffcf9a", 4.0, "Fill")
+    fl = kit.light("SPOT", (0.5, -4.2, 2.3), (0.1, 1.2, 0.0), 1800, "#ffd59a", 2.0, "Shaft")
+    fl.data.spot_size, fl.data.spot_blend = math.radians(28), 0.25
     fl.data.use_shadow_jitter = False
+    rocks((0, 3.5, 0.3), 14, (4.2, 1.5, 0.2), 0.5)                     # fallen stones along the walls
+    rocks((-4.0, 0, 0.3), 8, (0.6, 4, 0.3), 0.6)
+    rocks((4.0, 0, 0.3), 8, (0.6, 4, 0.3), 0.6)
+
     sb = sun((0, -10, 3), 5.0, "#ffd9a0")
     con = sb.constraints[0]
     sb.constraints.remove(con)
     kit.key(sb, "rotation_euler", [(1, kit.rot(70, 0, -40)), (END, kit.rot(70, 0, 40))], ease="linear")
     dust_near((0.2, -1, 1.2), 80)
-    cams([(1, (0.2, 3.6, 1.2), (-0.2, 3.3, 1.1), (0, -4, 0.8), (0, -4, 0.8), 22, 2.5, 2.8),
-          (26, (1.0, -4.2, 0.35), (0.8, -4.4, 0.35), (0.2, -5.3, 0.2), (0.2, -5.3, 0.2), 35, 1.1, 2.0),
-          (51, (0.2, 1.9, 2.9), (0.4, 2.1, 2.7), (0.1, 2.0, 0.0), (0.1, 2.0, 0.0), 24, 2.7, 3.0)], END)
+    cams([(1, (0.4, -1.4, 1.3), (0.1, -1.1, 1.2), (0.1, 2.0, 0.2), (0.1, 2.0, 0.2), 24, 2.4, 9.0),
+          (26, (-0.6, -3.9, 0.45), (-0.5, -4.1, 0.42), (0.2, -5.25, 0.25), (0.2, -5.25, 0.25), 40, 1.5, 2.8),
+          (51, (2.4, -0.6, 0.45), (2.3, -0.2, 0.45), (-0.8, 1.2, 0.2), (-0.8, 1.4, 0.2), 28, 2.6, 9.0)], END)
 
 if SHOT == 6:
     # time-lapse at the cave mouth: day and night flash past, the sun wheels over, plants creep over the entrance
