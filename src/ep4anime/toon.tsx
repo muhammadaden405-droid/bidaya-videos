@@ -45,15 +45,62 @@ export const smooth = (g: THREE.BufferGeometry) => {
   return m;
 };
 
+/** anime rim light: a hard warm edge where the surface turns away from the camera (added to the toon shader) */
+const rimHook = (shader: { fragmentShader: string }) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <dithering_fragment>",
+    "float rimF = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);\n" +
+      "gl_FragColor.rgb += vec3(1.0, 0.76, 0.46) * smoothstep(0.64, 0.70, rimF) * 0.30;\n#include <dithering_fragment>",
+  );
+};
+
+/** painted plaster: a seeded blotchy grey map (multiplies the wall colour) with a few hairline cracks */
+const TEX = new Map<string, THREE.CanvasTexture>();
+export const plaster = (seed = 1, repeat: [number, number] = [2, 2]) => {
+  const k = `${seed}|${repeat}`;
+  let t = TEX.get(k);
+  if (!t) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    let r = seed * 9301 + 49297;
+    const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+    g.fillStyle = "#e6e6e6";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) {
+      const v = Math.round(200 + rnd() * 55);
+      g.fillStyle = `rgba(${v},${v},${v},${0.25 + rnd() * 0.35})`;
+      g.beginPath();
+      g.ellipse(rnd() * 256, rnd() * 256, 6 + rnd() * 34, 4 + rnd() * 22, rnd() * 3.1, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = "rgba(90,80,70,0.35)";
+    g.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      let x = rnd() * 256, y = rnd() * 256;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let j = 0; j < 6; j++) g.lineTo((x += (rnd() - 0.5) * 30), (y += rnd() * 18));
+      g.stroke();
+    }
+    t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat[0], repeat[1]);
+    t.colorSpace = THREE.SRGBColorSpace;
+    TEX.set(k, t);
+  }
+  return t;
+};
+
 type TMProps = {
   geo: THREE.BufferGeometry; color: string; ink?: number; p?: V3; r?: V3; s?: V3 | number;
-  emissive?: string; ei?: number; cast?: boolean; receive?: boolean; opacity?: number; double?: boolean;
+  emissive?: string; ei?: number; cast?: boolean; receive?: boolean; opacity?: number; double?: boolean; map?: THREE.Texture; rim?: boolean;
 };
 /** a toon-shaded mesh with an optional ink outline */
-export const TM: React.FC<TMProps> = ({ geo, color, ink, p, r, s, emissive, ei, cast = true, receive = true, opacity, double }) => (
+export const TM: React.FC<TMProps> = ({ geo, color, ink, p, r, s, emissive, ei, cast = true, receive = true, opacity, double, map, rim = true }) => (
   <group position={p} rotation={r} scale={typeof s === "number" ? [s, s, s] : s}>
     <mesh geometry={geo} castShadow={cast} receiveShadow={receive}>
-      <meshToonMaterial color={color} gradientMap={grad()} emissive={emissive ?? "#000000"} emissiveIntensity={ei ?? 0} transparent={opacity !== undefined} opacity={opacity ?? 1} side={double ? THREE.DoubleSide : THREE.FrontSide} />
+      <meshToonMaterial key={rim ? "rim" : "plain"} color={color} gradientMap={grad()} map={map ?? null} onBeforeCompile={rim ? rimHook : undefined} customProgramCacheKey={() => (rim ? "toon-rim" : "toon")} emissive={emissive ?? "#000000"} emissiveIntensity={ei ?? 0} transparent={opacity !== undefined} opacity={opacity ?? 1} side={double ? THREE.DoubleSide : THREE.FrontSide} />
     </mesh>
     {ink ? <mesh geometry={geo} material={inkMat(ink)} /> : null}
   </group>

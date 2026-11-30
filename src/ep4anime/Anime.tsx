@@ -1,11 +1,11 @@
 import React from "react";
 import * as THREE from "three";
-import { AbsoluteFill, Html5Audio, Sequence, interpolate, Easing, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Html5Audio, Sequence, interpolate, Easing, random, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import V from "../ep4/vo.json";
 import { Captions, Pinned, Watermark, MovingMark } from "../ep4/Episode";
-import { G, TM, FM, V3 } from "./toon";
+import { G, TM, FM, V3, plaster } from "./toon";
 import { Person, Lying, Look, Pose } from "./Person";
 
 // Episode 4, first 15 seconds, as a dark cinematic 3D anime (owner's picks: dark cinematic look, mouth only / no eyes,
@@ -91,17 +91,17 @@ const Cam: React.FC = () => {
 
 // ───────── set: a mud-brick house at dawn, the door, the street ─────────
 const MUD = "#9c7a54", MUD2 = "#8a6a48", WOOD = "#4a2f1c";
-const Box: React.FC<{ p: V3; s: V3; c: string; r?: V3; e?: string; ei?: number }> = ({ p, s, c, r, e, ei }) => <TM geo={G.box} color={c} p={p} s={s} r={r} emissive={e} ei={ei} />;
+const Box: React.FC<{ p: V3; s: V3; c: string; r?: V3; e?: string; ei?: number; tex?: number }> = ({ p, s, c, r, e, ei, tex }) => <TM geo={G.box} color={c} p={p} s={s} r={r} emissive={e} ei={ei} map={tex ? plaster(tex, [Math.max(1, Math.round(s[0])), Math.max(1, Math.round(s[1]))]) : undefined} />;
 const House: React.FC<{ open: number }> = ({ open }) => (
   <group>
     {/* front wall with the doorway (1.0 × 2.0) */}
-    <Box p={[-1.6, 1.55, -0.18]} s={[2.2, 3.1, 0.36]} c={MUD} />
-    <Box p={[1.6, 1.55, -0.18]} s={[2.2, 3.1, 0.36]} c={MUD} />
-    <Box p={[0, 2.55, -0.18]} s={[1.0, 1.1, 0.36]} c={MUD} />
+    <Box p={[-1.6, 1.55, -0.18]} s={[2.2, 3.1, 0.36]} c={MUD} tex={3} />
+    <Box p={[1.6, 1.55, -0.18]} s={[2.2, 3.1, 0.36]} c={MUD} tex={3} />
+    <Box p={[0, 2.55, -0.18]} s={[1.0, 1.1, 0.36]} c={MUD} tex={3} />
     <Box p={[0, 2.06, 0.02]} s={[1.3, 0.12, 0.12]} c={WOOD} />
     {/* roof beams poking out, parapet */}
     {[-2.3, -1.5, -0.7, 0.7, 1.5, 2.3].map((x) => <TM key={x} geo={G.cyl} color={WOOD} p={[x, 2.85, 0.05]} r={[Math.PI / 2, 0, 0]} s={[0.06, 0.5, 0.06]} />)}
-    <Box p={[0, 3.18, -0.18]} s={[5.4, 0.18, 0.4]} c={MUD2} />
+    <Box p={[0, 3.18, -0.18]} s={[5.4, 0.18, 0.4]} c={MUD2} tex={3} />
     {/* doorstep */}
     <Box p={[0, 0.06, 0.25]} s={[1.5, 0.12, 0.5]} c="#6e655a" />
     {/* wooden door, hinged on the left, opening inward */}
@@ -118,7 +118,7 @@ const House: React.FC<{ open: number }> = ({ open }) => (
     {/* oil lamp in a niche */}
     <FM geo={G.sphere} color="#ffd27a" p={[0.9, 1.7, -2.9]} s={0.05} />
     {/* neighbours and the street */}
-    <Box p={[-4.4, 1.3, -0.6]} s={[3.2, 2.6, 0.4]} c={MUD2} />
+    <Box p={[-4.4, 1.3, -0.6]} s={[3.2, 2.6, 0.4]} c={MUD2} tex={3} />
     <Box p={[4.4, 1.45, -0.4]} s={[3.2, 2.9, 0.4]} c="#94744f" />
     <Box p={[-3.8, 1.2, -0.37]} s={[0.4, 0.5, 0.02]} c="#120c08" />
     <Box p={[4.0, 1.5, -0.17]} s={[0.45, 0.55, 0.02]} c="#120c08" />
@@ -264,6 +264,71 @@ const Grade: React.FC = () => {
   );
 };
 
+/** dust and embers drifting up through the lamplight */
+const Motes: React.FC = () => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", mixBlendMode: "screen" }}>
+      {Array.from({ length: 52 }, (_, i) => {
+        const ember = i % 4 === 0;
+        const life = 110 + random(`l${i}`) * 110, born = -random(`b${i}`) * life;
+        const t = ((f - born) % life) / life;
+        const x = random(`x${i}`) * 1080 + Math.sin((f + i * 17) * 0.045) * 34;
+        const y = 1960 - t * (700 + random(`h${i}`) * 1100);
+        const sz = ember ? 2 + random(`s${i}`) * 4 : 1.5 + random(`s${i}`) * 3;
+        const o = Math.sin(Math.PI * t) * (ember ? 0.9 : 0.45) * (0.75 + 0.25 * Math.sin(f * 0.37 + i));
+        const col = ember ? "#ffb35a" : "#ffe2bd";
+        return <div key={i} style={{ position: "absolute", left: x, top: y, width: sz, height: sz, borderRadius: 99, background: col, opacity: o, boxShadow: `0 0 ${sz * 3}px ${sz}px ${ember ? "rgba(255,130,40,0.75)" : "rgba(255,220,170,0.4)"}` }} />;
+      })}
+    </AbsoluteFill>
+  );
+};
+
+/** soft light shafts slanting down while the doorway light is in shot (screen blend, slow drift) */
+const Shafts: React.FC = () => {
+  const f = useCurrentFrame();
+  const on = iv(f, [8, 36, 196, 206], [0, 1, 1, 0]) + iv(f, [383, 400], [0, 0.7]);
+  if (on <= 0) return null;
+  const drift = Math.sin(f * 0.02) * 30;
+  return (
+    <svg width={1080} height={1920} style={{ position: "absolute", inset: 0, mixBlendMode: "screen", opacity: 0.26 * on, pointerEvents: "none" }}>
+      <defs>
+        <linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffb867" stopOpacity={0} />
+          <stop offset="0.35" stopColor="#ffb867" stopOpacity={0.55} />
+          <stop offset="1" stopColor="#ff8a3a" stopOpacity={0} />
+        </linearGradient>
+        <filter id="shaftBlur"><feGaussianBlur stdDeviation={18} /></filter>
+      </defs>
+      <g filter="url(#shaftBlur)">
+        {[[300, 110], [470, 70], [600, 140], [760, 90]].map(([x, w], i) => (
+          <polygon key={i} points={`${x + drift} 0 ${x + w + drift} 0 ${x + w * 2.6 + drift * 1.6} 1920 ${x + w * 0.9 + drift * 1.6} 1920`} fill="url(#shaft)" opacity={0.6 + 0.4 * Math.sin(f * 0.05 + i * 1.7)} />
+        ))}
+      </g>
+    </svg>
+  );
+};
+
+/** anime focus lines: burst on each smash zoom, then a faint rim of lines while the nephew accuses */
+const FocusLines: React.FC = () => {
+  const f = useCurrentFrame();
+  const burst = Math.max(0, ...[60, 290, 340].filter((a) => f >= a).map((a) => Math.exp(-(f - a) / 7)));
+  const hold = f >= 284 && f < 383 ? 0.18 : 0;
+  const o = Math.min(0.75, burst * 0.7 + hold);
+  if (o < 0.02) return null;
+  const seed = Math.floor(f / 2);
+  return (
+    <svg width={1080} height={1920} style={{ position: "absolute", inset: 0, opacity: o, pointerEvents: "none" }}>
+      {Array.from({ length: 72 }, (_, i) => {
+        const a = (i / 72) * Math.PI * 2 + random(`fa${seed}-${i}`) * 0.08;
+        const r0 = 560 + random(`fr${seed}-${i}`) * 260;
+        const w = 1.5 + random(`fw${seed}-${i}`) * 5;
+        return <line key={i} x1={540 + Math.cos(a) * r0} y1={820 + Math.sin(a) * r0 * 1.5} x2={540 + Math.cos(a) * 1600} y2={820 + Math.sin(a) * 1600 * 1.5} stroke="#fff" strokeWidth={w} strokeLinecap="round" />;
+      })}
+    </svg>
+  );
+};
+
 /** white flash frame on each smash zoom */
 const Flash: React.FC = () => {
   const f = useCurrentFrame();
@@ -275,6 +340,9 @@ const Flash: React.FC = () => {
 export const Ep4Anime: React.FC = () => (
   <AbsoluteFill style={{ background: "#000" }}>
     <World />
+    <Shafts />
+    <Motes />
+    <FocusLines />
     <Grade />
     <Flash />
     <Captions />

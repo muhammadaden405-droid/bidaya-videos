@@ -25,6 +25,9 @@ const ROBE = lathe([[0.001, 0], [0.335, 0], [0.346, 0.03], [0.33, 0.25], [0.3, 0
 const SLEEVE_U = lathe([[0.001, -0.31], [0.08, -0.3], [0.084, -0.04], [0.078, 0], [0.001, 0.01]], 28);
 const SLEEVE_L = lathe([[0.001, -0.285], [0.07, -0.28], [0.118, -0.27], [0.092, -0.12], [0.076, 0.01], [0.001, 0.015]], 28);
 const BEARD_L = lathe([[0.001, -0.36], [0.03, -0.32], [0.07, -0.2], [0.098, -0.07], [0.104, 0], [0.085, 0.035], [0.001, 0.04]], 32);
+// the hard shadow over the eyes under the turban/scarf (series rule: no eyes; owner's reference look): a band of the
+// head's front, from the brow down to just under the eye line, drawn flat black over the face
+const EYE_BAND = new THREE.SphereGeometry(1, 40, 6, Math.PI / 2 - 1.2, 2.4, 0.9, 0.66);
 // headscarf: open at the front (phi 0 = +z) so the face and mouth show
 const SCARF = smooth(new THREE.LatheGeometry([[0.06, -0.24], [0.2, -0.2], [0.205, -0.16], [0.17, -0.06], [0.152, 0.06], [0.147, 0.16], [0.11, 0.24], [0.001, 0.27]].map(([r, y]) => new THREE.Vector2(r, y)), 48, 0.85, Math.PI * 2 - 1.7));
 
@@ -82,6 +85,7 @@ export const Person: React.FC<{ look: Look; pose?: Pose; p?: V3; ry?: number; mo
           <TM geo={G.cyl} color={look.skin} p={[0, 0.04, 0]} s={[0.05, 0.1, 0.05]} ink={ink} />
           <group position={[0, 0.17, 0]}>
             <TM geo={G.sphere} color={look.skin} s={[0.112, 0.132, 0.12]} ink={ink} emissive={look.skin} ei={0.16} />
+            <FM geo={EYE_BAND} color="#070507" s={[0.116, 0.136, 0.124]} />
             {look.beard === "long" ? <TM geo={BEARD_L} color={look.beardColor ?? "#eeeae0"} p={[0, -0.07, 0.045]} s={[1, 1, 0.62]} ink={ink} /> : null}
             {look.beard === "short" ? <TM geo={G.sphere} color={look.beardColor ?? "#2e2016"} p={[0, -0.088, 0.026]} s={[0.1, 0.062, 0.092]} ink={ink} /> : null}
             {look.turban ? (
