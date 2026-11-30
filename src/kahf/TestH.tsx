@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Easing, Html5Audio, Img, interpolate, random, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, Html5Audio, Img, OffthreadVideo, Sequence, interpolate, random, staticFile, useCurrentFrame } from "remotion";
 import { sans } from "../fonts";
 import { MovingMark, Watermark } from "../ep4/Episode";
 
@@ -39,11 +39,23 @@ const Shot2: React.FC<{ f: number }> = ({ f }) => {
   );
 };
 
+// (the keyframe-only versions, kept for comparison)
+export const KahfKeysH: React.FC = () => { const f = useCurrentFrame(); return f < 75 ? <Shot1 f={f} /> : <Shot2 f={f - 75} />; };
+
 export const KahfTestH: React.FC = () => {
   const f = useCurrentFrame();
   return (
     <AbsoluteFill style={{ background: "#000", overflow: "hidden" }}>
-      {f < 75 ? <Shot1 f={f} /> : <Shot2 f={f - 75} />}
+      {/* the RIFE-smoothed shots (tools/kahf_rife.py): in-between frames invented between the storyboard keyframes */}
+      <Sequence durationInFrames={75}>
+        <AbsoluteFill style={{ transform: `scale(${interpolate(f, [0, 74], [1.0, 1.08], { ...clamp, easing: Easing.inOut(Easing.sin) })})` }}>
+          <OffthreadVideo src={staticFile("kahf/rife_1.mp4")} muted />
+        </AbsoluteFill>
+      </Sequence>
+      <Sequence from={75} durationInFrames={75}>
+        <OffthreadVideo src={staticFile("kahf/rife_2.mp4")} muted />
+        <AbsoluteFill style={{ background: "#fffaf0", opacity: interpolate(f, [137, 149], [0, 0.85], clamp), mixBlendMode: "screen" }} />
+      </Sequence>
       <AbsoluteFill style={{ mixBlendMode: "screen" }}>
         {Array.from({ length: 46 }, (_, i) => {
           const s = 1.5 + random(`s${i}`) * 4;
