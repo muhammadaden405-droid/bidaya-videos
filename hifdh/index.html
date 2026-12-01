@@ -518,6 +518,7 @@ body.nfb:has(#mbar.on) main{padding-bottom:calc(var(--nb) + 208px)}
 .chip.more{min-width:44px;font-size:18px;line-height:1}
 .tools[hidden]{display:none}
 .tools .chip{padding:0 11px}
+.pwrow{display:flex;gap:8px;align-items:center}.pwin{flex:1;min-width:0;padding:11px 12px;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent}.pwsteps{margin:12px 0 14px;padding-inline-start:20px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -736,6 +737,55 @@ function ensureLesson(force){
 const lessonDone=()=>S.lesson&&S.lesson.p.length>0&&(S.lesson.part?qPartDone():S.lesson.p.every(p=>S.pages[p]));
 
 /* ---------- ui helpers ---------- */
+/* ---------- full version: one-time unlock with personal links ---------- */
+var PAY_LINK='https://pay.ziina.com/bidayah.nihayah',WA_NUM='',FREE_M='thalatha',FREE_P=1,PRO=false,OWN='';
+var PUBK={kty:'EC',crv:'P-256',x:'vm7XgiHBYbkIP24pTjKP7nbqjr9KED7wcG8dAR2JM7U',y:'XyG-hD9yh5AGNZ6FbkfFn8Wb5oXSsqmuUqOHntJ9Y6M'};
+function pwT(en,ar){return LANG==='ar'?ar:en}
+function pwGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function pwSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function isPro(){return PRO||!!OWN}
+function b64e(b){return btoa(String.fromCharCode.apply(null,new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64d(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+function tokData(t){try{return JSON.parse(new TextDecoder().decode(b64d(String(t).split('.')[0])))}catch(e){return null}}
+async function tokCheck(t){try{const[p,g]=String(t).trim().split('.');if(!p||!g)return null;if(!(window.crypto&&crypto.subtle))return tokData(t);
+  const k=await crypto.subtle.importKey('jwk',PUBK,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64d(g),new TextEncoder().encode(p))?tokData(t):null}catch(e){return null}}
+async function tokMake(name,d){const k=await crypto.subtle.importKey('jwk',Object.assign({d:d||OWN},PUBK),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const p=b64e(new TextEncoder().encode(JSON.stringify({n:name,d:TODAY})));
+  return p+'.'+b64e(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k,new TextEncoder().encode(p)))}
+function tokFrom(s){s=String(s||'');const m=s.match(/u=([\w-]+\.[\w-]+)/)||s.match(/([\w-]{10,}\.[\w-]{60,})/);return m?m[1]:''}
+async function pwInit(){OWN=pwGet('hifdh-own');const t=pwGet('hifdh-pro');if(t&&await tokCheck(t))PRO=true;if(location.hash==='#settings')renderSettings()}
+async function pwUnlock(raw){const ow=String(raw||'').match(/owner=([\w-]{40,})/);if(ow){closeSheet();return pwOwner(ow[1])}const t=tokFrom(raw);if(!t||!await tokCheck(t)){toast(pwT('That unlock link isn’t valid. Copy the whole link and try again.','رابط الفتح غير صحيح. انسخ الرابط كاملًا وحاول مرة أخرى.'),4500);return false}
+  pwSet('hifdh-pro',t);PRO=true;closeSheet();toast(pwT('Hifdh is fully unlocked. Jazāk Allāhu khayran!','تم فتح حفظ كاملًا. جزاك الله خيرًا!'),4500);if(location.hash==='#settings')renderSettings();return true}
+async function pwOwner(d){try{if(!await tokCheck(await tokMake('check',d)))throw 0}catch(e){toast(pwT('That owner link isn’t valid.','رابط المالك غير صحيح.'));return}
+  pwSet('hifdh-own',d);OWN=d;toast(pwT('Owner tools are on: make unlock links in Settings.','أدوات المالك مفعّلة: أنشئ روابط الفتح من الإعدادات.'),4500)}
+function pwLink(h){if(h.indexOf('u=')===0)pwUnlock(h);else pwOwner(h.slice(6))}
+function pwOK(kind,id){if(isPro()||(kind==='m'&&id===FREE_M)||(kind==='q'&&+id===FREE_P))return true;pwShow(kind);return false}
+function pwShow(kind){
+  sheet('<p class="lab" style="margin:0">'+pwT('Full version','النسخة الكاملة')+'</p><h2>'+pwT('Unlock all of Hifdh','افتح حفظ كاملًا')+'</h2>'
+   +'<p class="mean">'+(kind==='q'?pwT('In the free version, the Test works on al-Fātiḥa. ','في النسخة المجانية يعمل الاختبار على سورة الفاتحة. '):kind==='m'?pwT('In the free version, listening and tests work on Uṣūl al-Thalātha. ','في النسخة المجانية يعمل الاستماع والاختبار على متن ثلاثة الأصول. '):'')
+   +pwT('One payment of US$9.99 (AED 37) opens everything for good: tests for the whole Qur’an, and listening and tests for every matn.','دفعة واحدة بـ ٩٫٩٩ دولار (٣٧ درهمًا) تفتح كل شيء للأبد: الاختبار في القرآن كله، والاستماع والاختبار في كل المتون.')+'</p>'
+   +'<p class="note">'+pwT('Listening to the whole Qur’an stays free.','الاستماع إلى القرآن كله يبقى مجانيًا.')+'</p>'
+   +'<ol class="pwsteps"><li>'+pwT('Pay AED 37 with Ziina.','ادفع ٣٧ درهمًا عبر Ziina.')+'</li><li>'+pwT('Send your receipt to Muhamed on WhatsApp.','أرسل الإيصال إلى محمد على واتساب.')+'</li><li>'+pwT('Open the personal unlock link he sends you.','افتح رابط الفتح الخاص الذي يرسله لك.')+'</li></ol>'
+   +'<a class="btn wide" href="'+PAY_LINK+'" target="_blank" rel="noopener">'+pwT('Pay AED 37 (US$9.99)','ادفع ٣٧ درهمًا (٩٫٩٩ دولار)')+'</a>'
+   +(WA_NUM?'<a class="btn ghost wide" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/'+WA_NUM+'?text='+encodeURIComponent(pwT('Assalamu alaykum, I paid for Hifdh. Here is my receipt:','السلام عليكم، دفعت لتطبيق حفظ، وهذا الإيصال:'))+'">'+pwT('Send receipt on WhatsApp','أرسل الإيصال على واتساب')+'</a>':'')
+   +'<p class="lab" style="margin:18px 0 6px">'+pwT('Got your link? Paste it here','وصلك الرابط؟ الصقه هنا')+'</p><div class="pwrow"><input id="pwIn" class="pwin" type="url" autocomplete="off" placeholder="hifdhtalib.netlify.app/#u=…"><button class="btn sm" id="pwGo">'+pwT('Unlock','افتح')+'</button></div>'
+   +(kind==='q'?'<button class="btn ghost wide" id="pwFat" style="margin-top:14px">'+pwT('Test al-Fātiḥa instead','اختبر الفاتحة بدلًا من ذلك')+'</button>':'')
+   +'<button class="btn ghost wide" data-close style="margin-top:8px">'+pwT('Not now','ليس الآن')+'</button>');
+  $('pwGo').onclick=()=>pwUnlock($('pwIn').value);
+  if($('pwFat'))$('pwFat').onclick=()=>{closeSheet();go('mushaf',FREE_P);if(recEnter())setTimeout(recStart,60)}}
+function pwCard(){
+  if(OWN)return '<div class="card"><h2>'+pwT('Unlock links','روابط الفتح')+'</h2><p class="note">'+pwT('Only you see this. When someone has paid, type their name, then send them the link on WhatsApp.','لا يراها غيرك. بعد أن يدفع أحدهم اكتب اسمه ثم أرسل له الرابط على واتساب.')+'</p><div class="pwrow" style="margin-top:10px"><input id="pwName" class="pwin" autocomplete="off" placeholder="'+pwT('Buyer’s name','اسم المشتري')+'"><button class="btn sm" id="pwMake">'+pwT('Make link','أنشئ الرابط')+'</button></div><div id="pwOut"></div></div>';
+  if(PRO){const d=tokData(pwGet('hifdh-pro'))||{};return '<div class="card"><h2>'+pwT('Full version','النسخة الكاملة')+'</h2><p class="mean">'+pwT('Unlocked','مفتوحة')+(d.n?' · '+esc(d.n):'')+' ✓</p></div>'}
+  return '<div class="card"><h2>'+pwT('Free version','النسخة المجانية')+'</h2><p class="mean">'+pwT('Listen to the whole Qur’an, test al-Fātiḥa, and listen to and test Uṣūl al-Thalātha.','استمع إلى القرآن كله، واختبر الفاتحة، واستمع إلى ثلاثة الأصول واختبرها.')+'</p><div class="btns"><button class="btn sm" id="pwOpen">'+pwT('Unlock all · US$9.99','افتح الكل · ٩٫٩٩ دولار')+'</button></div></div>'}
+document.addEventListener('click',async e=>{const t=e.target.closest('#pwOpen,#pwMake,#pwCopy');if(!t)return;
+  if(t.id==='pwOpen')pwShow('');
+  if(t.id==='pwMake'){const n=$('pwName').value.trim();if(!n){$('pwName').focus();return}
+    const link=location.origin+location.pathname+'#u='+await tokMake(n);
+    const msg=pwT('Assalamu alaykum '+n+', jazāk Allāhu khayran for getting Hifdh. Tap this link to unlock everything:\n'+link+'\n\nIf you use Hifdh from your Home Screen, copy the link, then in Hifdh go to Settings → Unlock all and paste it.','السلام عليكم '+n+'، جزاك الله خيرًا على شراء حفظ. اضغط هذا الرابط لفتح كل شيء:\n'+link+'\n\nإن كنت تفتح حفظ من الشاشة الرئيسية فانسخ الرابط، ثم في حفظ اذهب إلى الإعدادات ← افتح الكل والصقه.');
+    const o=$('pwOut');o.dataset.msg=msg;o.innerHTML='<p class="note" style="word-break:break-all;margin-top:10px">'+esc(link)+'</p><div class="btns"><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(msg)+'">'+pwT('Send on WhatsApp','أرسل على واتساب')+'</a><button class="btn sm ghost" id="pwCopy">'+pwT('Copy message','انسخ الرسالة')+'</button></div>'}
+  if(t.id==='pwCopy'){try{await navigator.clipboard.writeText($('pwOut').dataset.msg);toast(pwT('Copied','تم النسخ'))}catch(err){toast(pwT('Couldn’t copy. Press and hold the link instead.','تعذّر النسخ. اضغط على الرابط مطوّلًا.'))}}});
+setTimeout(pwInit,0);
 let tt;function toast(m,ms){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),ms||2600)}
 function sheet(html){$('panel').innerHTML='<div class="grab"></div>'+html;$('scrim').classList.add('on');$('panel').scrollTop=0;const f=$('panel').querySelector('button');if(f)f.focus({preventScroll:true})}
 const closeSheet=()=>{if(RC){if(RC.mr&&RC.mr.state==='recording')rcStop();if(RC.a)RC.a.pause()}REC.hold=false;$('scrim').classList.remove('on');$('panel').onclick=null;if(REC.kind==='m'){if(REC.listening)recStop(false);REC.mode=false;REC.kind='q'}};
@@ -1026,7 +1076,7 @@ const ago=s=>{if(!s)return 'never';const n=Math.round((parse(TODAY)-parse(s))/86
 
 /* ---------- mushaf ---------- */
 let hideMode=false;
-function renderMushaf(){const p=S.cur,j=juzOf(p);$('mTitle').textContent='Page '+p;
+function renderMushaf(){if(REC.listening&&REC.kind==='q'&&!isPro()&&S.cur!==FREE_P)recStop(false);const p=S.cur,j=juzOf(p);$('mTitle').textContent='Page '+p;
   $('mSub').textContent=(Q?sname(pageInfo(p).f[0])+' · ':'')+'Juz '+j;
   const d=!!S.pages[p];$('mMem').className='chip'+(d?' on':'');$('mMem').innerHTML=d?'✓ Memorized':'Mark memorized';$('mMem').setAttribute('aria-pressed',d);
   $('mHide').classList.toggle('on',hideMode);$('mHide').setAttribute('aria-pressed',hideMode);
@@ -1144,7 +1194,7 @@ $('panel').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
 let audioInfo='';
 async function audioStats(){try{const c=await caches.open(AC),k=await c.keys();let mb='';if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();mb=' · about '+Math.round((e.usage||0)/1048576)+' MB used'}audioInfo=k.length?pl(k.length,'verse')+' saved for offline'+mb:'No recitations saved yet'}catch(e){audioInfo='Offline audio isn’t available in this browser'}
   const el=$('aInfo');if(el)el.textContent=audioInfo}
-function renderSettings(){let h='';
+function renderSettings(){let h=pwCard();
   h+='<div class="card"><h2>What I memorize</h2><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px" id="sTrack">'+[['both','Both'],['quran','Qur’an'],['mutun','Mutūn']].map(x=>'<button data-trk="'+x[0]+'" class="'+(S.track===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div><div class="btns"><button class="btn sm" id="newPlan">Make a new plan</button><button class="btn sm ghost" id="whyFirst">What the scholars say to memorize first</button>'+(S.track!=='quran'?'<button class="btn sm ghost" data-mplan="1">Mutūn plan</button>':'')+'</div></div>';
   h+='<div class="card"><h2>Qur’an plan</h2><dl class="kv plan" style="margin-top:10px"><div><dt>Start</dt><dd>Page '+S.sp+' · '+esc(NAMES[surahAt(S.sp)-1][0])+'</dd></div><div><dt>Direction</dt><dd>'+DIRS[S.dir][0]+'</dd></div><div><dt>Goal</dt><dd>'+esc(goalLabel())+'</dd></div><div><dt>Pace</dt><dd>'+qPace(S.per)+' a day · '+(7-S.off.length)+' days a week</dd></div>'+(S.goal?'<div><dt>Finish by</dt><dd>'+fmt(parse(S.goal))+'</dd></div>':'')+'</dl><div class="btns"><button class="btn sm" data-plan="1">Change plan</button></div></div>';
   h+=aiCardHTML();
@@ -1289,13 +1339,13 @@ function seqSearch(IX,H,near){if(!IX||H.length<3)return null;let best=null;const
 function tryFind(hw){if(!REC.find)return false;const fresh=!REC.st.some(x=>x),lost=REC.miss>=5;if(!fresh&&!lost)return false;
   REC.recent=REC.recent.concat(hw.map(norm).filter(Boolean)).slice(-6);const H=REC.recent;if(H.length<3)return false;
   if(REC.kind==='q'){const IX=qIndex(),f=seqSearch(IX,H,w=>Math.abs(w.p-S.cur));
-    if(f){const e=IX.W[f.end-1],s=IX.W[f.start];if(e.p!==S.cur||Math.abs(e.i-REC.pos)>6){S.cur=e.p;save();REC.page=0;renderMushaf();const st=s.p===e.p?s.i:0;for(let k=st;k<=e.i;k++)REC.st[k]=1;REC.pos=e.i+1;REC.miss=0;REC.recent=[];toast('Found: '+sname(Q[e.p-1][0][0])+' · page '+e.p);return true}return false}
+    if(f){const e=IX.W[f.end-1],s=IX.W[f.start];if(e.p!==S.cur||Math.abs(e.i-REC.pos)>6){if(!pwOK('q',e.p)){recStop(false);return true}S.cur=e.p;save();REC.page=0;renderMushaf();const st=s.p===e.p?s.i:0;for(let k=st;k<=e.i;k++)REC.st[k]=1;REC.pos=e.i+1;REC.miss=0;REC.recent=[];toast('Found: '+sname(Q[e.p-1][0][0])+' · page '+e.p);return true}return false}
     if(REC.any){const m=findMatn(H);if(m){const{id,li}=m;recStop(false);REC.mode=false;renderMushaf();openMTest(id,Math.max(0,li-1),Math.min(MD[id].L.length-1,li+5),true);toast('Found: '+mInfo(id).en);return true}}return false}
   const id=REC.mctx.id,IX=mIndex(id),f=seqSearch(IX,H,w=>Math.abs(w.li-REC.mctx.a));
   if(f){const e=IX.W[f.end-1];if(e.li<REC.mctx.a||e.li>REC.mctx.b){const L=MD[id].L.length;REC.mctx.a=Math.max(0,e.li-1);REC.mctx.b=Math.min(L-1,REC.mctx.a+6);mtRender();let k=REC.words.findIndex(w=>w.li===e.li);for(let x=k;x>=0&&x<REC.words.length&&REC.words[x].li===e.li;x++){REC.st[x]=1;REC.pos=x+1}REC.recent=[];toast('Found: line '+(e.li+1));return true}}return false}
 function findMatn(H){if(!MI)return null;let best=null;for(const b of MI){const IX=mIndex(b.id);if(!IX)continue;const f=seqSearch(IX,H);if(f&&(!best||f.sc>best.sc))best={sc:f.sc,id:b.id,li:IX.W[f.start].li}}return best}
 let allLoading=false;function loadAllMutun(){if(allLoading||!MI)return;allLoading=true;MI.forEach(b=>loadMatn(b.id).catch(()=>{}))}
-function recEnter(any){if(!recSR()&&typeof Worker==='undefined'){sheet('<h2>Recitation check isn’t available here</h2><p class="note">This browser can’t listen to recitation. Use Chrome on Android or a computer, or Safari on iPhone.</p><button class="btn wide" data-close>OK</button>');return false}
+function recEnter(any){if(!pwOK('q',S.cur))return false;if(!recSR()&&typeof Worker==='undefined'){sheet('<h2>Recitation check isn’t available here</h2><p class="note">This browser can’t listen to recitation. Use Chrome on Android or a computer, or Safari on iPhone.</p><button class="btn wide" data-close>OK</button>');return false}
   if(REC.listening)recStop(false);REC.phoneOnce=false;if(!REC.mode){MIC.rec=[];MIC.recN=0}REC.kind='q';REC.any=!!any;REC.find=true;REC.mode=true;REC.show=false;REC.page=0;REC.log=[];if(PL.on)stopPlay(true);mbarHide();hideMode=false;renderMushaf();if(any)loadMI().then(loadAllMutun).catch(()=>{});
   if(!S.recInfo){S.recInfo=1;save();sheet('<h2>Recite and check</h2><p class="mean">Tap the mic and recite from memory. Words appear as you say them. Skipped or different words turn orange. If you start somewhere else, the app finds where you are and shows that part.</p><p class="note">It checks the words, not tajwīd, and it can mishear.</p><button class="btn wide" data-close>Start</button>')}return true}
 function recSaveAudio(){const n=MIC.recN,buf=new ArrayBuffer(44+n*2),v=new DataView(buf),W=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
@@ -1305,7 +1355,7 @@ function recSaveAudio(){const n=MIC.recN,buf=new ArrayBuffer(44+n*2),v=new DataV
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'My recitation'}).catch(()=>{});
   else{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}}
 function recExit(){recStop(false);REC.mode=false;REC.any=false;renderMushaf()}
-function recStart(){if(REC.hold){REC.wantStart=true;return}REC.wantStart=false;aSess('auto');if(useAI())return aiRecStart();phoneStart();if(REC.listening&&useHyb())hybOn()}
+function recStart(){if(REC.kind==='q'&&REC.mode&&!pwOK('q',S.cur))return;if(REC.hold){REC.wantStart=true;return}REC.wantStart=false;aSess('auto');if(useAI())return aiRecStart();phoneStart();if(REC.listening&&useHyb())hybOn()}
 function phoneStart(){const SR=recSR();if(!SR)return;if(!navigator.onLine){toast('Checking recitation needs internet');return}
   if(!REC.words.length||REC.pos>=REC.words.length)recBuild();REC.listening=true;REC.interim='';REC.srN=0;
   dlog('phone recognition start · '+(navigator.standalone?'home-screen app':'browser')+' · mode '+(S.asr||'hyb'));srStart();recPaint()}
@@ -1362,7 +1412,7 @@ function mtRender(){const{id,a,b}=REC.mctx,D=MD[id],bk=mInfo(id);let wi=0,h='';
   for(let li=a;li<=b;li++){const x=D.L[li][2],wr=t=>t.split(' ').map(w=>norm(w)?'<span class="w" data-i="'+(wi++)+'">'+esc(w)+'</span>':esc(w)).join(' ');
     h+='<p class="ln'+(bk.poem?' poem':'')+'"><span class="lno">'+(li+1)+'</span>'+(Array.isArray(x)?'<span class="vh">'+wr(x[0])+'</span><span class="vh">'+wr(x[1])+'</span>':'<span>'+wr(x)+'</span>')+'</p>'}
   $('mrText').innerHTML=h;$('mrTitle').textContent=bk.en+' · lines '+(a+1)+'–'+(b+1);recBuild();recPaint()}
-function openMTest(id,a,b,auto){if(!recSR()){sheet('<h2>Testing needs the phone’s speech recognition</h2><p class="note">This browser doesn’t offer it. On iPhone, open Hifdh in Safari; on Android, use Chrome.</p><button class="btn wide" data-close>OK</button>');return}if(!MD[id]){loadMatn(id).then(()=>openMTest(id,a,b,auto));return}
+function openMTest(id,a,b,auto){if(!pwOK('m',id))return;if(!recSR()){sheet('<h2>Testing needs the phone’s speech recognition</h2><p class="note">This browser doesn’t offer it. On iPhone, open Hifdh in Safari; on Android, use Chrome.</p><button class="btn wide" data-close>OK</button>');return}if(!MD[id]){loadMatn(id).then(()=>openMTest(id,a,b,auto));return}
   if(REC.listening)recStop(false);if(PL.on)stopPlay(true);mbarHide();if(!MA.paused)MA.pause();
   REC.kind='m';REC.mode=true;REC.any=false;REC.find=true;REC.show=false;REC.log=[];REC.mctx={id,a,b};
   sheet('<div class="row"><div><p class="lab" style="margin:0">Test your memorization</p><h2 id="mrTitle"></h2></div></div><div class="recp on" style="margin-top:10px"><button class="mic" id="mrMic" aria-label="Start listening"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0H5a7 7 0 006 6.9V21h2v-2.1A7 7 0 0019 12z"/></svg></button><div class="rst"><b id="mrSt"></b><span id="mrHeard" lang="ar"></span></div><div class="rcount"><span id="mrOk" style="color:var(--done)">✓ 0</span><span id="mrBad" style="color:var(--warn)">✗ 0</span></div></div>'
@@ -1546,7 +1596,7 @@ let maUnlocked=false;function maUnlock(){if(maUnlocked)return;maUnlocked=true;tr
 function mpSel(id){const R=MREC[id];if(!R)return null;const p=(S.mpos||{})[id]||{};const r=R[p.r]?p.r:(R.ansari?'ansari':'shaydhami');return{r,f:Math.min(p.f||0,R[r].length-1),t:p.r===r?p.t||0:0}}
 async function mpCached(u){try{const c=await caches.open(AC);return !!(await c.match(u))}catch(e){return false}}
 async function mpRefreshSaved(id){const R=MREC[id];if(!R)return;for(const r in R){let all=true;for(const u of R[r])if(!(await mpCached(u))){all=false;break}MP.saved[id+':'+r]=all}mpPaint()}
-async function mpLoad(id,r,f,t,play){if(!AU.paused){AU.pause();PL.on=false;setPI();$('player').classList.remove('on')}
+async function mpLoad(id,r,f,t,play){if(play&&!pwOK('m',id))return;if(!AU.paused){AU.pause();PL.on=false;setPI();$('player').classList.remove('on')}
   MP.id=id;MP.r=r;MP.f=f;const u=MREC[id][r][f];MP.loaded=u;let blob=null;
   try{const c=await caches.open(AC),m=await c.match(u);if(m)blob=await m.blob()}catch(e){}
   if(MP.loaded!==u)return;if(MP.obj){URL.revokeObjectURL(MP.obj);MP.obj=null}
@@ -1918,7 +1968,7 @@ function mppStop(){PP.tok++;clearTimeout(PP.gapT);clearTimeout(PP.endT);clearTim
 /* if the recording can't be analysed on this phone, still play it, timed from the text's length */
 function mEstimate(id,r){const D=MD[id],ds=MREC[id][r].map(u=>MDUR[u]||0);if(!D||!ds.every(x=>x>0))return null;const T=ds.reduce((x,y)=>x+y,0),R=AL.estimate(AL.units(D),[],T);return{on:R.on,off:R.off,q:0,est:true,ds,skip:{}}}
 /* start a part (tapping Play again on the same part pauses or resumes it) */
-async function playPart(id,a,b,r,again){maUnlock();aSess('playback');r=r&&MREC[id]&&MREC[id][r]?r:mpSel(id).r;
+async function playPart(id,a,b,r,again){if(!pwOK('m',id))return;maUnlock();aSess('playback');r=r&&MREC[id]&&MREC[id][r]?r:mpSel(id).r;
   if(!again&&PP.on&&PP.id===id&&PP.a===a&&PP.b===b&&PP.r===r&&PP.st!=='prep'&&PP.st!=='seek'){mppToggle();return}
   const tok=++PP.tok;clearTimeout(PP.gapT);clearTimeout(PP.endT);cancelAnimationFrame(PP.raf);
   if(!AU.paused){AU.pause();PL.on=false;setPI();$('player').classList.remove('on')}
@@ -2106,7 +2156,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-nudge]');i
 
 /* ---------- Qur'an AI recitation checker (runs on the phone) ---------- */
 const AIV='6',AI={waiters:[],lastPct:-1,restarts:0,w:null,st:'off',dev:'',l:0,tot:0,cb:{},seq:0,busy:false,ms:0,QS:null,err:''};
-const APPV='v32';
+const APPV='v33';
 function dlog(m){try{const a=JSON.parse(localStorage.getItem('hifz-dlog')||'[]');a.push(new Date().toISOString().slice(5,19).replace('T',' ')+' '+String(m).slice(0,400));while(a.length>250)a.shift();localStorage.setItem('hifz-dlog',JSON.stringify(a))}catch(e){}}
 function dlogText(){let a=[];try{a=JSON.parse(localStorage.getItem('hifz-dlog')||'[]')}catch(e){}return 'Hifdh diagnostics · '+APPV+' · '+navigator.userAgent+(navigator.deviceMemory?' · '+navigator.deviceMemory+' GB':'')+'\n'+a.join('\n')}
 function dlogCopy(){const t=dlogText();sheet('<h2>Details for Claude</h2><p class="note">Copy this and paste it into the chat.</p><textarea id="dlogT" readonly style="min-height:220px;font-size:12px;font-family:ui-monospace,monospace">'+esc(t)+'</textarea><button class="btn wide" id="dlogC" style="margin-top:10px">Copy</button>'+(navigator.share?'<button class="btn ghost wide" id="dlogS" style="margin-top:8px">Share</button>':'')+'<button class="btn ghost wide" data-close style="margin-top:8px">Close</button>');
@@ -2260,7 +2310,7 @@ function hybAfter(p0,was,t){HY.heardAt=performance.now();HY.speech=0;const W=REC
 /* ---------- routing ---------- */
 const TABS=['today','mushaf','mutun','progress','settings'];
 function go(tab,page){if(page){S.cur=page;save()}if(location.hash!=='#'+tab)location.hash=tab;else show()}
-function show(){let h=location.hash.slice(1);if(h.startsWith('restore=')){const c=h.slice(8);history.replaceState(null,'',location.pathname+'#today');show();askRestore(c);return}
+function show(){let h=location.hash.slice(1);if(/^(u|owner)=/.test(h)){history.replaceState(null,'',location.pathname+'#today');show();pwLink(h);return}if(h.startsWith('restore=')){const c=h.slice(8);history.replaceState(null,'',location.pathname+'#today');show();askRestore(c);return}
   if(!TABS.includes(h))h='today';TABS.forEach(t=>{$('v-'+t).classList.toggle('on',t===h)});document.querySelectorAll('.tabs button').forEach(b=>{b.classList.toggle('on',b.dataset.tab===h);b.setAttribute('aria-current',b.dataset.tab===h?'page':'false')});
   if(h!=='mushaf'&&REC.listening)recStop(false);if(h==='mushaf')renderMushaf();if(h==='mutun')renderMutun();if(h==='settings')renderSettings();if(h!=='mutun'&&'speechSynthesis' in window)try{speechSynthesis.cancel()}catch(e){}scrollTo({top:0})}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)});
