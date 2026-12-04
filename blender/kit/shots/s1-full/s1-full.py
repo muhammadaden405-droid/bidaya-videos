@@ -483,6 +483,178 @@ class Rig:
             foot.keyframe_insert("location", frame=L(fr_abs))
 
 
+# ================================================================ characters, 3D: smooth faceless mannequins in robes (real volume, soft backlit shading)
+_mm = {}
+
+
+def mann_mat(col, shade=0.62, lit=1.12, rim="#FFE6B8", rim_amt=0.9):
+    """emission shading from the surface direction (light from high behind and above), plus a warm rim at the silhouette"""
+    k = (col, shade, lit, rim_amt)
+    if k in _mm:
+        return _mm[k]
+    mat, nt = _new("Mann")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    dp = nt.nodes.new("ShaderNodeVectorMath")
+    dp.operation = "DOT_PRODUCT"
+    dp.inputs[1].default_value = (0.25, 0.35, 0.9)
+    nt.links.new(geo.outputs["Normal"], dp.inputs[0])
+    fac = _math(nt, "ADD", _math(nt, "MULTIPLY", dp.outputs["Value"], 0.5), 0.5, clamp=True)
+    rp = nt.nodes.new("ShaderNodeValToRGB")
+    rp.color_ramp.elements[0].position, rp.color_ramp.elements[0].color = 0.25, kit.rgb(_hexf(col, shade))
+    rp.color_ramp.elements[1].position, rp.color_ramp.elements[1].color = 0.85, kit.rgb(_hexf(col, lit))
+    nt.links.new(fac, rp.inputs[0])
+    em = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(rp.outputs["Color"], em.inputs["Color"])
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.35
+    rim_s = _math(nt, "MULTIPLY", _math(nt, "POWER", lw.outputs["Facing"], 3.0), rim_amt)
+    em2 = nt.nodes.new("ShaderNodeEmission")
+    em2.inputs["Color"].default_value = kit.rgb(rim)
+    nt.links.new(rim_s, em2.inputs["Strength"])
+    add, out = nt.nodes.new("ShaderNodeAddShader"), nt.nodes.new("ShaderNodeOutputMaterial")
+    nt.links.new(em.outputs[0], add.inputs[0]); nt.links.new(em2.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs["Surface"])
+    _mm[k] = mat
+    return mat
+
+
+def lathe(name, prof, mat, parent, loc=(0, 0, 0), sy=0.78, seg=28, sx=1.0, oy=None):
+    """surface of revolution around local Z from a profile [(radius, z)], squashed front-to-back by sy. oy(z) shifts rings in y."""
+    v, f = [], []
+    for r, z in prof:
+        dy = oy(z) if oy else 0.0
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            v.append((r * sx * math.cos(a), r * sy * math.sin(a) + dy, z))
+    for j in range(len(prof) - 1):
+        for i in range(seg):
+            a_, b_ = j * seg + i, j * seg + (i + 1) % seg
+            f.append((a_, b_, b_ + seg, a_ + seg))
+    f.append(tuple(range(seg))[::-1]); f.append(tuple(range((len(prof) - 1) * seg, len(prof) * seg)))
+    ob = sb.mesh_obj(name, v, f, mat, smooth_shade=True)
+    ob.location = loc
+    kit.parent(ob, parent)
+    return ob
+
+
+def blob(name, c, r, mat, parent, n=10):
+    """an ellipsoid of radii r=(rx, ry, rz) at c"""
+    prof = [(math.sin(math.pi * i / n) + 1e-4, -math.cos(math.pi * i / n)) for i in range(n + 1)]
+    ob = lathe(name, prof, mat, parent, loc=c, sy=r[1] / r[0], seg=24)
+    ob.scale = (r[0], r[0], r[2])
+    return ob
+
+
+class Mann:
+    """a person as a 3D mannequin in a robe. Same interface as Rig. The root turns toward the camera (lock Z) unless fixed_yaw
+    is given; the body inside is turned by `turn` degrees (front: toward the listener, side: 90 = profile, facing root +X)."""
+
+    def __init__(self, name, loc, pal, view="front", facing=1, hood=False, beard=None, turban=False, scale=1.0, short_beard=False,
+                 turn=None, fixed_yaw=None):
+        self.view = view
+        self.root = kit.empty(loc, name)
+        if fixed_yaw is None:
+            face_cam(self.root)
+        else:
+            self.root.rotation_euler = (0, 0, math.radians(fixed_yaw))
+        self.inner = pivot(name + "In", (0, 0, 0), self.root)
+        self.inner.scale = (facing * scale, scale, scale)
+        self.body = pivot(name + "Body", (0, 0, 0), self.inner)
+        self.body.rotation_euler = (0, 0, math.radians(turn if turn is not None else (90 if view == "side" else 26)))
+        B = self.body
+        robe, robe_d = mann_mat(pal["robe"]), mann_mat(pal["robe_d"])
+        skin, wrap = mann_mat(pal["skin"], shade=0.7, rim_amt=0.6), mann_mat(pal["wrap"], shade=0.72)
+        belt, sandal = mann_mat(pal["belt"], rim_amt=0.4), mann_mat(pal["sandal"], rim_amt=0.3)
+        lean = lambda z: 0.02 * max(0.0, (0.9 - z))          # the hem trails a touch behind
+        lathe(name + "Robe", [(0.27, 0.04), (0.3, 0.1), (0.27, 0.45), (0.235, 0.85), (0.215, 1.12), (0.215, 1.26), (0.19, 1.36),
+                              (0.13, 1.43), (0.07, 1.46)], robe, B, sy=0.72, oy=lean)
+        lathe(name + "Belt", [(0.236, 0.8), (0.24, 0.83), (0.24, 0.88), (0.236, 0.91)], belt, B, sy=0.74)
+        lathe(name + "Neck", [(0.05, 1.42), (0.05, 1.55)], skin, B)
+        self.feet = [blob(name + "FootL", (-0.1, -0.12, 0.035), (0.06, 0.11, 0.04), sandal, B),
+                     blob(name + "FootR", (0.1, -0.12, 0.035), (0.06, 0.11, 0.04), sandal, B)]
+        self.arms = []
+        for side in (-1, 1):
+            pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.215 * side, 0, 1.33), B)
+            lathe(name + ("SleeveL" if side < 0 else "SleeveR"), [(0.055, 0.02), (0.065, -0.1), (0.075, -0.38), (0.085, -0.5), (0.07, -0.52)],
+                  robe_d if side < 0 else robe, pv, sy=1.0, seg=16)
+            blob(name + ("HandL" if side < 0 else "HandR"), (0, 0, -0.56), (0.042, 0.042, 0.055), skin, pv)
+            self.arms.append(pv)
+        self.near_arm, self.far_arm = self.arms[1], self.arms[0]
+        self.head = pivot(name + "Head", (0, 0, 1.53), B)
+        self.nod = pivot(name + "Nod", (0, 0, 0), self.head)
+        self.nod.scale = (1.22, 1.22, 1.22)
+        H = self.nod
+        blob(name + "Skull", (0, 0, 0.12), (0.1, 0.11, 0.128), skin, H)
+        blob(name + "Nose", (0, -0.1, 0.1), (0.018, 0.025, 0.028), skin, H)          # just a nose: the mannequin stays faceless
+        if hood:
+            blob(name + "Hood", (0, 0.045, 0.14), (0.14, 0.135, 0.165), mann_mat(pal["hood"]), H)
+        if turban:
+            blob(name + "TurbanCap", (0, 0.005, 0.2), (0.108, 0.115, 0.07), wrap, H)
+            for k_, (z, r) in enumerate(((0.165, 0.118), (0.205, 0.112), (0.24, 0.096))):
+                lathe(name + f"Turban{k_}", [(r - 0.008, z - 0.022), (r, z - 0.012), (r + 0.006, z), (r, z + 0.012), (r - 0.008, z + 0.022)],
+                      mann_mat(pal["wrap"] if k_ % 2 == 0 else pal.get("wrap_d", pal["wrap"]), shade=0.72), H, sy=1.04, oy=lambda z: 0.004)
+        if beard:
+            bm = mann_mat(beard, shade=0.75, rim_amt=0.7)
+            if short_beard:
+                blob(name + "Beard", (0, -0.035, 0.045), (0.098, 0.085, 0.075), bm, H)
+            else:
+                blob(name + "Beard", (0, -0.05, 0.0), (0.09, 0.07, 0.16), bm, H)
+        sm, _ = soft_glow("#2A140A", 0.0, name + "Shadow", power=1.2, alpha=0.45)
+        self.shadow = card(name + "Shadow", 0.9 * scale, 0.5 * scale, (loc[0], loc[1], loc[2] + 0.01), sm, upright=False)
+
+    place = Rig.place
+    breathe = Rig.breathe
+    stand_feet = None
+
+    def talk(self, t0, t1, gain=1.0):
+        """no mouth: the head lifts and dips with the voice, like someone speaking"""
+        for fr in run(t0 - 0.2, t1 + 0.2, 2):
+            on = t0 <= T(fr) <= t1
+            e = min(1.0, env(fr) * gain) if on else 0.0
+            self.nod.rotation_euler = (math.radians(-7 * e + 2.5 * math.sin(T(fr) * 3.1) * (1 if on else 0)), 0, 0)
+            self.nod.keyframe_insert("rotation_euler", frame=L(fr))
+
+    def arm(self, i, keys):
+        pv = self.arms[i]
+        sign = 1 if i == 0 else -1
+        for t, deg in keys:
+            pv.rotation_euler = (math.radians(-0.35 * deg), math.radians(deg * sign), 0)
+            pv.keyframe_insert("rotation_euler", frame=L(q(t)))
+
+    def head_keys(self, keys):
+        base = self.head.location.copy()
+        for t, dx, dz, tilt in keys:
+            self.head.location = (base[0], base[1], base[2] + dz)
+            self.head.rotation_euler = (math.radians(-dz * 600), math.radians(tilt), math.radians(-dx * 900))
+            self.head.keyframe_insert("location", frame=L(q(t)))
+            self.head.keyframe_insert("rotation_euler", frame=L(q(t)))
+        self.head.location = base
+
+    def walk(self, t0, t1, p0, p1, period=0.62):
+        """walk toward body -Y (= root +X for a side figure): feet step, arms swing, a small bob and sway"""
+        for fr in run(t0, t1):
+            t = T(fr)
+            u = (t - t0) / (t1 - t0)
+            ph = 2 * math.pi * (t - t0) / period
+            loc = lerp(p0, p1, u)
+            self.place(fr, (loc[0], loc[1], loc[2] + 0.025 * abs(math.sin(ph))))
+            for k, foot in enumerate(self.feet):
+                sn = math.sin(ph + k * math.pi)
+                foot.location = (foot.location[0], -0.12 - 0.16 * sn, 0.035 + max(0.0, 0.05 * math.cos(ph + k * math.pi)))
+                foot.keyframe_insert("location", frame=L(fr))
+            for k, pv in enumerate(self.arms):
+                pv.rotation_euler = (math.radians(22 * math.sin(ph + k * math.pi)), math.radians(6 if k else -6), 0)
+                pv.keyframe_insert("rotation_euler", frame=L(fr))
+            self.body.rotation_euler.y = math.radians(2.5 * math.sin(ph))
+            self.body.keyframe_insert("rotation_euler", frame=L(fr))
+
+    def stand(self, fr_abs):
+        for foot in self.feet:
+            foot.location = (foot.location[0], -0.12, 0.035)
+            foot.keyframe_insert("location", frame=L(fr_abs))
+
+
+
 def lying(name, loc):
     """the fallen man: profile, face-down, near arm reaching toward the town (+X). Returns its root (faces the camera)."""
     man = kit.empty(loc, name)
@@ -579,9 +751,19 @@ for i in range(16):
         kit.key(st, "location", keys, ease="linear")
 
 # --- the people on the road
-K_STAND = Rig("KStand", (0.2, -8, 0), KILLER, view="front", turban=True, beard="#2B1A12", short_beard=True)
-K_WALK = Rig("KWalk", (0, -8, 0), KILLER, view="side", beard="#2B1A12", short_beard=True)
-K_LIE = lying("KLie", (0.05, 0.1, 0.0))
+K_STAND = Mann("KStand", (0.2, -8, 0), KILLER, view="front", turban=True, beard="#2B1A12", short_beard=True, turn=0)
+K_WALK = Mann("KWalk", (0, -8, 0), KILLER, view="side", turban=True, beard="#2B1A12", short_beard=True, fixed_yaw=90)
+LIE_AT = (-0.57, -0.52, 0.0)
+K_LIE_M = Mann("KLie", LIE_AT, KILLER, view="side", turban=True, beard="#2B1A12", short_beard=True, fixed_yaw=45)
+K_LIE_M.inner.rotation_euler = (0, math.radians(88), 0)
+K_LIE_M.inner.location = (0, 0, 0.19)
+K_LIE_M.arms[1].rotation_euler = (math.radians(-165), 0, 0)
+K_LIE_M.arms[0].rotation_euler = (math.radians(-25), math.radians(-10), 0)
+K_LIE_M.shadow.scale = (2.4, 1.6, 1)
+K_LIE_M.shadow.location = (0.05, 0.1, 0.01)
+K_LIE_M.shadow.rotation_euler = (0, 0, math.radians(45))
+K_LIE = K_LIE_M.root
+K_LIE["shadow"] = K_LIE_M.shadow.name
 
 # --- the angels: light only. Two groups facing each other over him, and one more light (the angel in the form of a man)
 OUTER, CORE = 1.4, 2.0
@@ -708,8 +890,8 @@ BLACK = card("Black", 3, 3, (X2 + 0.35, -0.25, 0.95), flat("#000000"))
 shaft = card("WinShaft", 0.9, 3.6, (X2 + 1.15, 1.7, 1.35), soft_glow("#FFD8A0", 1.0, "WinShaft", power=1.2, alpha=0.32)[0])
 shaft.rotation_euler = (0, math.radians(-32), 0)
 room_dust = kit.motes(40, center=(X2 + 0.3, 0.8, 1.4), spread=(4, 2.5, 2.2), size=0.006, color="#FFD9A0", strength=1.2, seed=9)
-K_ROOM = Rig("KRoom", (X2 - 1.1, 0.2, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
-MONK_R = Rig("Monk", (X2 + 0.95, 1.0, -0.38), MONK, view="front", facing=-1, hood=True, beard="#E8E4DC")
+K_ROOM = Mann("KRoom", (X2 - 1.1, 0.2, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
+MONK_R = Mann("Monk", (X2 + 0.95, 1.0, -0.26), MONK, view="front", facing=-1, hood=True, beard="#E8E4DC")
 close_set("room")
 
 # ================================================================ SET 3: the scholar's house, the doorway and the bright street (origin 600, 0, 0)
@@ -742,8 +924,8 @@ card("StreetSun", 30, 30, (X3, 38, 9), soft_glow("#FFF6E4", 2.2, "StreetSun", po
 for i, (x, y, h, ln) in enumerate(((-5.0, 13, 5.8, 1), (5.4, 21, 6.4, -1), (-1.8, 30, 6.8, 1))):
     palm(f"StreetPalm{i}", (X3 + x, y, 0), h, ln * 0.6)
 door_dust = kit.motes(50, center=(X3, 1.8, 1.3), spread=(1.8, 2.5, 2.4), size=0.006, color="#FFF0D0", strength=1.6, seed=13)
-K_DOOR = Rig("KDoor", (X3, 3.25, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
-SCH = Rig("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, view="front", facing=-1, turban=True, beard="#EDEAE4")
+K_DOOR = Mann("KDoor", (X3, 3.25, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True, turn=14)
+SCH = Mann("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, view="front", facing=-1, turban=True, beard="#EDEAE4")
 close_set("door")
 
 # ================================================================ SET 4: the map (origin 900, 0, 0), seen from above
@@ -810,10 +992,10 @@ SHOTS = [
     (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
     (34.40, "road", (14, -3, 7), (13, -2, 6.5), (0, -0.5, 0.5), (0, -0.5, 0.5), 35),                   # halfway there
-    (35.50, "road", (2.2, -0.7, 0.8), (2.0, -0.45, 0.75), (0, 0.05, 0.7), (0, 0.1, 0.45), 35),         # death came to him
+    (35.50, "road", (1.7, -1.4, 0.8), (1.5, -1.1, 0.75), (-0.5, -0.4, 0.75), (-0.3, -0.2, 0.4), 35),         # death came to him
     (36.10, "road", (1.2, -3.2, 2.6), (1.0, -2.7, 2.25), (0.1, 0.1, 0.2), (0.1, 0.1, 0.2), 35),        # FREEZE
     (37.24, "road", (2.6, -2.6, 0.9), (2.25, -2.2, 0.85), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),    # angels of mercy
-    (39.60, "road", (0.9, -1.35, 0.55), (0.78, -1.15, 0.5), (0.0, 0.1, 0.25), (0.0, 0.1, 0.25), 35),   # his heart
+    (39.60, "road", (1.35, -0.75, 0.6), (1.2, -0.55, 0.52), (0.3, 0.35, 0.18), (0.3, 0.38, 0.18), 35),   # his heart
     (41.60, "road", (-2.6, -2.6, 0.9), (-2.25, -2.2, 0.85), (0.7, 1.1, 1.0), (0.7, 1.1, 1.05), 35),    # angels of punishment
     (43.50, "road", (0.4, -6.8, 4.2), (0.3, -5.9, 3.7), (0, 1.5, 0.6), (0, 1.5, 0.6), 35),             # never a good deed
     (45.40, "road", (0.2, -5.6, 0.6), (0.2, -5.0, 0.7), (0, 2.6, 3.6), (0, 2.6, 1.5), 35),             # an angel came
@@ -878,16 +1060,18 @@ K_STAND.head_keys([(4.5, 0, 0, 0), (5.6, 0, -0.012, -4), (6.5, 0, -0.012, -4)])
 window(K_WALK.root, [(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)]); window(K_WALK.shadow, [(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)])
 K_WALK.walk(6.55, 9.2, (0, -7.8, 0), (0, -4.4, 0))
 K_WALK.walk(17.5, 19.6, (0, -8.0, 0), (0, -5.6, 0))
-K_WALK.walk(33.3, 35.55, (0, -3.0, 0), (0, -0.05, 0))
+K_WALK.walk(33.3, 35.55, (0, -3.6, 0), LIE_AT)
 for fr in run(35.55, 36.1):                       # death came to him: he sinks and falls forward (no violence, no wound)
     u = smooth((T(fr) - 35.6) / 0.42)
     K_WALK.inner.rotation_euler = (0, math.radians(84 * u), 0)
-    K_WALK.inner.location = (0, 0, -0.06 * u)
     K_WALK.inner.keyframe_insert("rotation_euler", frame=L(fr))
     K_WALK.inner.keyframe_insert("location", frame=L(fr))
-    K_WALK.near_arm.rotation_euler = (0, math.radians(-60 * u), 0)
+    K_WALK.near_arm.rotation_euler = (math.radians(-150 * u), 0, 0)
+    K_WALK.root.rotation_euler = (0, 0, math.radians(90 - 45 * u))
+    K_WALK.root.keyframe_insert("rotation_euler", frame=L(fr))
+    K_WALK.inner.location = (0, 0, 0.19 * u)
     K_WALK.near_arm.keyframe_insert("rotation_euler", frame=L(fr))
-K_WALK.stand_feet(q(35.6))
+K_WALK.stand(q(35.6))
 # the fallen man: at the start, and from the moment he falls to the end
 window(K_LIE, [(0, 4.5), (36.1, END_T)])
 WIN[bpy.data.objects[K_LIE["shadow"]]] = [(0, 4.5), (36.1, END_T)]
@@ -899,7 +1083,9 @@ K_ROOM.arm(0, [(10.25, 6), (11.9, 6), (12.45, 38), (13.3, 34)]); K_ROOM.arm(1, [
 K_ROOM.head_keys([(10.25, 0, 0, 0), (12.4, 0, 0.01, 4), (13.3, 0, 0.01, 4)])
 MONK_R.breathe(10.2, 15.1)
 MONK_R.talk(14.45, 14.95, gain=1.4)
-MONK_R.arm(0, [(10.25, 18), (15, 18)]); MONK_R.arm(1, [(10.25, 18), (15, 18)])
+for pv, sd in ((MONK_R.arms[0], 1), (MONK_R.arms[1], -1)):      # forearms resting forward on the table
+    pv.rotation_euler = (math.radians(-20), math.radians(-3 * sd), 0)
+    pv.keyframe_insert("rotation_euler", frame=L(q(10.25)))
 MONK_R.head_keys([(13.3, 0, 0, 0), (14.42, 0, 0, 0), (14.55, -0.025, 0, 0), (14.68, 0.025, 0, 0), (14.81, -0.02, 0, 0), (14.95, 0, 0, 0)])
 window(BLACK, [(15.95, 17.5)])
 kit.key(WALL_SHADOW, "location", [(L(q(15.0)), (X2 - 3.0, 1.9, 1.5)), (L(q(15.6)), (X2 + 0.2, 1.9, 1.5))], ease="in_out")
