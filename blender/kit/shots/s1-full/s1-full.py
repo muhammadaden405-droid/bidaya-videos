@@ -10,6 +10,7 @@ import os
 import random
 
 import bpy
+from mathutils import Quaternion, Vector
 import blender_kit as kit
 import style_blocks as sb
 
@@ -155,9 +156,17 @@ def _hexf(col, f):
 _tex = {}
 
 
-def tex_mat(col, var=0.10, scale=2.5, grime=0.22, ripple=0.0, ripple_scale=1.0, brick=None, grain=0.0):
-    """flat emission colour with texture: plaster/sand noise, darker base (grime), sand ripples, bricks or wood grain"""
-    k = (col, var, scale, grime, ripple, ripple_scale, brick, grain)
+TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(a.get("env", "shots/s1-full/env.json"))), "textures")
+# Poly Haven (CC0) colour maps and their mean brightness: the photo gives the detail, our palette colour gives the hue
+TEX_MEAN = {"sand_01": 0.587, "aerial_sand": 0.562, "gravelly_sand": 0.46, "sandy_gravel": 0.646, "plastered_wall_02": 0.7,
+            "red_plaster_weathered": 0.449, "old_planks_02": 0.341, "weathered_brown_planks": 0.311, "dark_wood": 0.217,
+            "rough_block_wall": 0.468, "floor_bricks_02": 0.432, "mud_cracked_dry_03": 0.689}
+
+
+def tex_mat(col, var=0.10, scale=2.5, grime=0.22, ripple=0.0, ripple_scale=1.0, brick=None, grain=0.0, img=None, tile=2.0, tk=0.9):
+    """flat emission colour with texture: plaster/sand noise, darker base (grime), sand ripples, bricks or wood grain.
+    img: a Poly Haven photo texture (tile = metres per repeat) whose light and dark, scaled by tk, are laid over the colour"""
+    k = (col, var, scale, grime, ripple, ripple_scale, brick, grain, img, tile, tk)
     if k in _tex:
         return _tex[k]
     mat, nt = _new("Tex")
@@ -188,6 +197,26 @@ def tex_mat(col, var=0.10, scale=2.5, grime=0.22, ripple=0.0, ripple_scale=1.0, 
         bk.inputs["Scale"].default_value, bk.inputs["Mortar Size"].default_value = brick[1], 0.015
         nt.links.new(tc.outputs["Object"], bk.inputs["Vector"])
         nt.links.new(bk.outputs["Color"], em.inputs["Color"])
+    elif img:
+        it = nt.nodes.new("ShaderNodeTexImage")
+        it.image = bpy.data.images.load(os.path.join(TEX_DIR, img + ".jpg"), check_existing=True)
+        it.projection, it.projection_blend = "BOX", 0.25
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1.0 / tile,) * 3
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        nt.links.new(mp.outputs[0], it.inputs["Vector"])
+        bw = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(it.outputs["Color"], bw.inputs[0])
+        f = _math(nt, "ADD", 1.0 - tk, _math(nt, "MULTIPLY", bw.outputs[0], tk / TEX_MEAN[img]))
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        mix.inputs[6].default_value = kit.rgb(col)
+        cmb = nt.nodes.new("ShaderNodeCombineColor")
+        for i in range(3):
+            nt.links.new(f, cmb.inputs[i])
+        nt.links.new(cmb.outputs[0], mix.inputs[7])
+        nt.links.new(mix.outputs[2], em.inputs["Color"])
     else:
         em.inputs["Color"].default_value = kit.rgb(col)
     nt.links.new(v, em.inputs["Strength"])
@@ -211,13 +240,14 @@ def box(name, x0, y0, z0, x1, y1, z1, col, shade=(1.0, 1.12, 0.8, 1.22, 0.9), **
 AO_M = None
 
 
-def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=False, vigas=True, shade=(1.0, 1.12, 0.8, 1.22, 0.9), ao=True):
+def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=False, vigas=True, shade=(1.0, 1.12, 0.8, 1.22, 0.9), ao=True,
+          img="plastered_wall_02"):
     """a flat-roofed mud-brick house: plaster box, parapet, beam ends, a door and small windows, a soft contact shadow"""
     global AO_M
     root = kit.empty((x, y, 0), name)
     root.rotation_euler = (0, 0, yaw)
-    parts = [box(name + "Body", -w / 2, -d / 2, 0, w / 2, d / 2, h, col, shade),
-             box(name + "Lip", -w / 2 - 0.06, -d / 2 - 0.06, h, w / 2 + 0.06, d / 2 + 0.06, h + 0.14, _hexf(col, 1.04), shade, grime=0.0)]
+    parts = [box(name + "Body", -w / 2, -d / 2, 0, w / 2, d / 2, h, col, shade, img=img, tile=2.2),
+             box(name + "Lip", -w / 2 - 0.06, -d / 2 - 0.06, h, w / 2 + 0.06, d / 2 + 0.06, h + 0.14, _hexf(col, 1.04), shade, grime=0.0, img=img, tile=2.2)]
     if vigas:
         n = max(2, int(w / 0.8))
         for i in range(n):
@@ -226,7 +256,7 @@ def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=Fal
     dx = random.uniform(-w * 0.25, w * 0.25)
     dh = min(1.7, h * 0.55)
     parts.append(box(name + "DoorFrame", dx - 0.36, -d / 2 - 0.03, 0, dx + 0.36, -d / 2 + 0.01, dh + 0.1, _hexf(col, 0.86), shade, grime=0.0))
-    parts.append(box(name + "Door", dx - 0.28, -d / 2 - 0.05, 0, dx + 0.28, -d / 2 + 0.01, dh, door, shade, grime=0.0, var=0.06, grain=0.12, ripple_scale=9.0))
+    parts.append(box(name + "Door", dx - 0.28, -d / 2 - 0.05, 0, dx + 0.28, -d / 2 + 0.01, dh, door, shade, grime=0.0, var=0.06, img="weathered_brown_planks", tile=1.2))
     for i in range(windows):
         wx = random.uniform(-w / 2 + 0.4, w / 2 - 0.4)
         if abs(wx - dx) < 0.6:
@@ -287,6 +317,8 @@ def face_cam(ob):
 
 CAM = kit.camera((0, -7, 4), (0, 1, 0.5), lens=35)
 AIM = kit.aim(CAM)
+CAM.constraints[0].use_target_z = True          # the aim's Z axis is the camera's up: lets a shot roll (dutch tilt)
+AIM.rotation_mode = "QUATERNION"
 DOF = kit.depth_of_field(CAM, focus=6.0, fstop=1.8)
 
 # ================================================================ set bookkeeping and visibility
@@ -346,14 +378,220 @@ def mirror_half(half):
 
 
 ROBE_FRONT = curve(mirror_half([(0.0, 1.475), (0.07, 1.47), (0.15, 1.44), (0.222, 1.40), (0.256, 1.33), (0.262, 1.22), (0.249, 1.02),
-                                (0.238, 0.86), (0.25, 0.6), (0.282, 0.3), (0.302, 0.1), (0.288, 0.045), (0.15, 0.032), (0.0, 0.03)]))
-ROBE_SIDE = curve([(0.07, 1.47), (0.15, 1.40), (0.18, 1.25), (0.172, 1.0), (0.178, 0.75), (0.21, 0.35), (0.25, 0.09), (0.225, 0.04),
-                   (0.0, 0.034), (-0.24, 0.04), (-0.272, 0.08), (-0.232, 0.4), (-0.2, 0.8), (-0.19, 1.1), (-0.168, 1.33), (-0.1, 1.45), (-0.02, 1.48)])
+                                (0.238, 0.86), (0.25, 0.6), (0.282, 0.32), (0.304, 0.16), (0.29, 0.11), (0.15, 0.097), (0.0, 0.095)]))
+ROBE_SIDE = curve([(0.07, 1.47), (0.15, 1.40), (0.18, 1.25), (0.172, 1.0), (0.178, 0.75), (0.21, 0.37), (0.25, 0.15), (0.225, 0.1),
+                   (0.0, 0.094), (-0.24, 0.1), (-0.272, 0.14), (-0.232, 0.42), (-0.2, 0.8), (-0.19, 1.1), (-0.168, 1.33), (-0.1, 1.45), (-0.02, 1.48)])
 SLEEVE_R = curve([(-0.062, -0.04), (-0.048, 0.04), (0.0, 0.074), (0.054, 0.046), (0.076, -0.03), (0.086, -0.2), (0.1, -0.38), (0.11, -0.478),
                   (0.06, -0.505), (-0.02, -0.514), (-0.07, -0.49), (-0.066, -0.3), (-0.062, -0.15)])
 SLEEVE_L = [(-x, z) for x, z in SLEEVE_R]
 SLEEVE_SIDE = curve([(-0.07, 0.0), (-0.04, 0.062), (0.03, 0.07), (0.07, 0.01), (0.076, -0.25), (0.092, -0.465), (0.05, -0.51),
                      (-0.04, -0.515), (-0.086, -0.48), (-0.076, -0.25)])
+
+
+# ---------------------------------------------------------------- approved designs: face C, hand C, feet D (sketch-parts.png, sketch-feet.png)
+FACE_EGG = curve(mirror_half([(0.0, 0.13), (0.085, 0.115), (0.118, 0.04), (0.112, -0.05), (0.085, -0.115), (0.045, -0.15), (0.0, -0.158)]))
+BRIM_SHADE = curve([(-0.118, 0.06), (0.0, 0.07), (0.12, 0.06), (0.118, 0.005), (0.06, 0.018), (0.0, 0.03), (-0.06, 0.018), (-0.118, 0.005)], 6)
+NOSE = curve([(0.0, 0.02), (0.016, -0.02), (0.022, -0.042), (0.0, -0.05), (-0.018, -0.044), (-0.006, -0.02)], 5)
+BEARD_SHORT = curve(mirror_half([(0.0, -0.075), (0.06, -0.06), (0.105, -0.03), (0.118, -0.02), (0.114, -0.09), (0.095, -0.135), (0.07, -0.16),
+                                 (0.055, -0.18), (0.035, -0.175), (0.02, -0.2), (0.0, -0.19)]), 6)
+BEARD_LONG = curve(mirror_half([(0.0, -0.075), (0.06, -0.06), (0.105, -0.03), (0.118, -0.02), (0.114, -0.11), (0.098, -0.2), (0.075, -0.27),
+                                (0.06, -0.31), (0.042, -0.3), (0.03, -0.35), (0.014, -0.335), (0.0, -0.37)]), 6)
+MOUSTACHE = curve(mirror_half([(0.0, -0.048), (0.035, -0.05), (0.07, -0.068), (0.078, -0.09), (0.05, -0.08), (0.0, -0.072)]), 5)
+MOUTH_SHAPE = [(x, z + 0.096) for x, z in curve(mirror_half([(0.0, -0.085), (0.024, -0.087), (0.03, -0.095), (0.018, -0.106), (0.0, -0.108)]), 5)]
+LIP_LINE = [(x, z + 0.096) for x, z in curve(mirror_half([(0.0, -0.1), (0.018, -0.101), (0.02, -0.104), (0.0, -0.106)]), 4)]
+
+
+# ---------------------------------------------------------------- approved: outfit B drape, broader sloped shoulders, arms at the sides, hand L
+ROBE_DRAPE = curve(mirror_half([(0.0, 1.475), (0.07, 1.47), (0.15, 1.45), (0.212, 1.415), (0.248, 1.36), (0.262, 1.27), (0.258, 1.1),
+                                (0.238, 0.86), (0.252, 0.6), (0.286, 0.32), (0.31, 0.15), (0.296, 0.105), (0.24, 0.092), (0.19, 0.1),
+                                (0.13, 0.09), (0.07, 0.098), (0.0, 0.092)]))
+SLEEVE_HANG = curve([(-0.085, 0.05), (-0.035, 0.03), (0.01, 0.0), (0.035, -0.05), (0.048, -0.14), (0.062, -0.34), (0.085, -0.5), (0.09, -0.57),
+                     (0.045, -0.6), (-0.03, -0.61), (-0.075, -0.585), (-0.07, -0.4), (-0.075, -0.2), (-0.085, -0.05)], 6)
+CUFF_HANG = curve([(-0.075, -0.555), (0.088, -0.54), (0.09, -0.57), (0.045, -0.6), (-0.03, -0.61), (-0.075, -0.585)], 4)
+SLEEVE_JOINT = [(0.068 * math.cos(math.radians(a)), 0.068 * math.sin(math.radians(a))) for a in range(-25, 206, 15)] + \
+    curve([(-0.07, -0.04), (-0.045, -0.145), (-0.038, -0.345), (-0.043, -0.53), (0.002, -0.555), (0.077, -0.545), (0.122, -0.515),
+           (0.117, -0.445), (0.094, -0.285), (0.08, -0.085), (0.07, -0.035)], 5)[:-4]
+def _arc(r, a0, a1, step=15):
+    return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(a0, a1 + 1, step)]
+
+
+# upper sleeve (shoulder joint at 0,0) and forearm sleeve (elbow joint at 0,0): each starts in a round cap centred on its joint,
+# so the arm bends and lifts as one piece of cloth
+UPPER_SLV = _arc(0.068, -25, 205) + [(-0.068, -0.06), (-0.06, -0.17), (-0.056, -0.3), (-0.05, -0.34), (0.092, -0.34), (0.098, -0.3),
+                                     (0.085, -0.17), (0.07, -0.05)]
+ELBOW = (0.021, -0.29)
+FORE_SLV = _arc(0.077, -10, 190) + curve([(-0.076, -0.04), (-0.074, -0.15), (-0.08, -0.235), (-0.086, -0.268), (-0.04, -0.295), (0.04, -0.29),
+                                          (0.106, -0.262), (0.1, -0.2), (0.088, -0.1), (0.077, -0.03)], 4)[:-3]
+FORE_CUFF = curve([(-0.083, -0.248), (0.103, -0.236), (0.106, -0.262), (0.04, -0.29), (-0.04, -0.295), (-0.086, -0.268)], 3)
+
+
+def build_arm(name, pv, side, sleeve, fold_c, robe_l, cuff, skin, skin_l, sx=1.0, hand_side=None, thumb=True, rest=-5.0):
+    """a cloth arm on the shoulder pivot pv: upper sleeve, a rounded elbow, forearm sleeve with the cuff, hand L. Returns the elbow pivot."""
+    f = lambda pts: [(side * sx * x, z) for x, z in pts]
+    piece(name + "Upper", f(UPPER_SLV), 0.0, sleeve, pv)
+    piece(name + "UpperFold", f(fold(0.03, -0.07, 0.035, -0.28, 0.004, 0.01, 0.004)), -0.001, fold_c, pv)
+    el = pivot(name + "Elbow", (side * sx * ELBOW[0], -0.004, ELBOW[1]), pv)
+    el.rotation_euler = (0, math.radians(rest * -side), 0)        # rest: a slight natural bend in toward the body
+    piece(name + "Fore", f(FORE_SLV), 0.0, sleeve, el)
+    layered(name + "ForeFold", [(f(fold(0.01, -0.06, 0.035, -0.235, 0.005, 0.013, 0.006)), fold_c),
+                                (f(fold(0.048, -0.08, 0.066, -0.22, 0.002, 0.005, 0.004)), robe_l), (f(FORE_CUFF), cuff)], el, -0.001)
+    hs = side if hand_side is None else hand_side
+    hand = [([(hs * sx * x + side * sx * 0.012, z - 0.255) for x, z in pts], c) for pts, c in hand_l_shapes(skin, skin_l, dz=0.0, thumb=thumb)]
+    layered(name + "Hand", hand, el, 0.004)
+    return el
+
+
+HAND_L = curve([(-0.024, 0.0), (0.024, 0.0), (0.03, -0.05), (0.026, -0.1), (0.008, -0.13), (-0.012, -0.125), (-0.024, -0.09), (-0.028, -0.045)], 6)
+THUMB_L = curve([(-0.026, -0.03), (-0.01, -0.035), (-0.004, -0.07), (-0.012, -0.092), (-0.026, -0.085), (-0.03, -0.055)], 5)
+
+
+def fold(x0, z0, x1, z1, w0, w1, bend=0.0):
+    """a soft tapered fold from (x0,z0) to (x1,z1)"""
+    xm, zm = (x0 + x1) / 2 + bend, (z0 + z1) / 2
+    return curve([(x0 - w0, z0), (xm - (w0 + w1) / 2, zm), (x1 - w1, z1), (x1 + w1, z1), (xm + (w0 + w1) / 2, zm), (x0 + w0, z0)], 4)
+
+
+def hand_l_shapes(skin, skin_l, mirror=1, sx=1.0, dz=-0.545, hs=1.12, thumb=True, shade=None):
+    """hand L: one soft mitten shape and a lighter thumb on the body side, hanging below the cuff; shadow on the right"""
+    m = lambda pts: [(mirror * sx * x * hs, dz + z * hs) for x, z in pts]
+    out = [(m(HAND_L), skin)]
+    if shade is not None:
+        out.append((shade_right(m(HAND_L), 0.006, 0.0, 0.0, -0.2), shade))
+    return out + ([(m(THUMB_L), skin_l)] if thumb else [])
+
+
+def clip(poly, f):
+    """Sutherland-Hodgman: the part of a polygon where f(x, z) >= 0 (f linear)"""
+    out = []
+    for i in range(len(poly)):
+        a, b = poly[i - 1], poly[i]
+        fa, fb = f(*a), f(*b)
+        if fa >= 0 and fb >= 0:
+            out.append(b)
+        elif fa >= 0 > fb or fb >= 0 > fa:
+            t = fa / (fa - fb)
+            c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            out += [c, b] if fb >= 0 else [c]
+    return out
+
+
+def shade_right(pts, x_top, x_bot, z_top, z_bot):
+    """the shadow side: everything right of the line (x_top, z_top) -> (x_bot, z_bot)"""
+    return clip(pts, lambda x, z: x - (x_top + (x_bot - x_top) * (z_top - z) / (z_top - z_bot)))
+
+
+def below(pts, z0):
+    return clip(pts, lambda x, z: z0 - z)
+
+
+TURBAN_F = curve([(-0.16, 0.035), (-0.178, 0.1), (-0.155, 0.175), (-0.09, 0.225), (0.0, 0.24), (0.09, 0.228), (0.155, 0.18), (0.18, 0.105),
+                  (0.165, 0.035), (0.08, 0.052), (0.0, 0.058), (-0.08, 0.05)], 5)
+TURBAN_BANDS = [curve([(-0.17, 0.09), (-0.05, 0.15), (0.09, 0.215), (0.12, 0.2), (-0.04, 0.122), (-0.168, 0.062)], 3),
+                curve([(-0.12, 0.048), (0.02, 0.1), (0.168, 0.158), (0.175, 0.13), (0.03, 0.076), (-0.085, 0.042)], 3)]
+TURBAN_BRIM = curve([(-0.165, 0.03), (-0.08, 0.045), (0.0, 0.052), (0.08, 0.047), (0.168, 0.03), (0.172, 0.07), (0.08, 0.085), (0.0, 0.09),
+                     (-0.08, 0.083), (-0.17, 0.068)], 3)
+TURBAN_TAIL = curve([(-0.13, 0.05), (-0.105, 0.0), (-0.135, -0.12), (-0.16, -0.25), (-0.2, -0.27), (-0.208, -0.15), (-0.178, 0.02)], 4)
+TURBAN_S = curve([(-0.16, 0.03), (-0.178, 0.1), (-0.145, 0.18), (-0.05, 0.228), (0.05, 0.228), (0.13, 0.18), (0.162, 0.1), (0.15, 0.035),
+                  (0.06, 0.05), (-0.05, 0.045)], 5)
+TAIL_S = curve([(-0.15, 0.06), (-0.12, 0.02), (-0.15, -0.12), (-0.175, -0.24), (-0.215, -0.25), (-0.205, -0.12), (-0.185, 0.03)], 4)
+BEARD_SIDE_L = curve([(-0.02, -0.01), (0.05, -0.045), (0.13, -0.05), (0.146, -0.12), (0.125, -0.24), (0.085, -0.33), (0.045, -0.37), (0.02, -0.3),
+                      (-0.035, -0.14)], 5)
+TURBAN_BACK = curve([(-0.165, 0.0), (-0.178, 0.1), (-0.155, 0.175), (-0.09, 0.225), (0.0, 0.24), (0.09, 0.228), (0.155, 0.18), (0.18, 0.105),
+                     (0.168, 0.0), (0.09, 0.012), (0.0, 0.016), (-0.09, 0.012)], 5)
+TURBAN_BACK_EDGE = curve([(-0.17, -0.01), (-0.08, 0.0), (0.0, 0.006), (0.08, 0.0), (0.17, -0.01), (0.175, 0.03), (0.08, 0.04), (0.0, 0.045),
+                          (-0.08, 0.04), (-0.172, 0.03)], 3)
+TAIL_BACK = curve([(-0.01, 0.07), (0.05, 0.06), (0.075, -0.05), (0.085, -0.2), (0.105, -0.33), (0.095, -0.4), (0.03, -0.405), (0.035, -0.3),
+                   (0.03, -0.17), (0.0, -0.05)], 5)
+NAPE_HAIR = curve(mirror_half([(0.0, 0.02), (0.1, 0.02), (0.108, -0.02), (0.078, -0.06), (0.04, -0.078), (0.0, -0.082)]), 5)
+BACK_COLLAR = curve([(-0.13, -0.13), (-0.06, -0.12), (0.0, -0.118), (0.06, -0.12), (0.13, -0.13), (0.12, -0.17), (-0.12, -0.17)], 3)
+BACK_COLLAR_LINE = curve([(-0.11, -0.122), (0.0, -0.11), (0.11, -0.122), (0.1, -0.135), (0.0, -0.126), (-0.1, -0.135)], 3)
+HOOD_FULL = ell(0, 0.03, 0.21, 0.25, -0.4, math.pi + 0.4) + [(-0.27, -0.32), (0.27, -0.32)]
+# the monk in profile (facing +x): a hood that hugs the head and falls into the back of the robe
+HOOD_S = curve([(0.15, 0.045), (0.152, 0.095), (0.115, 0.165), (0.03, 0.208), (-0.08, 0.21), (-0.165, 0.155), (-0.198, 0.04), (-0.192, -0.1),
+                (-0.184, -0.21), (-0.18, -0.33), (0.0, -0.33), (-0.05, -0.1), (-0.03, 0.03)], 6)
+HOOD_S_IN = curve([(0.14, 0.05), (0.04, 0.06), (-0.06, 0.02), (-0.08, -0.07), (-0.05, -0.15), (-0.03, -0.08), (-0.02, 0.0)], 5)
+HOOD_S_SIDE = curve([(0.1, 0.07), (0.0, 0.055), (-0.05, 0.0), (-0.062, -0.08), (-0.05, -0.16), (-0.04, -0.32), (-0.18, -0.32), (-0.185, 0.0),
+                     (-0.12, 0.15), (0.02, 0.18)], 6)
+HOOD_S_LIP = curve([(0.158, 0.04), (0.165, 0.075), (0.13, 0.105), (0.04, 0.11), (0.0, 0.085), (0.06, 0.07), (0.12, 0.055)], 5)
+FACE_S = curve([(-0.06, 0.06), (0.06, 0.07), (0.125, 0.04), (0.14, 0.0), (0.135, -0.07), (0.11, -0.14), (0.04, -0.16), (-0.05, -0.12), (-0.075, -0.03)], 5)
+FACE_S_HOOD = curve([(-0.07, 0.06), (0.06, 0.07), (0.125, 0.04), (0.14, 0.0), (0.135, -0.07), (0.11, -0.14), (0.04, -0.16), (-0.07, -0.12)], 5)
+NOSE_S = curve([(0.12, 0.012), (0.158, -0.03), (0.165, -0.048), (0.13, -0.052), (0.12, -0.03)], 3)
+BEARD_S_HOOD = curve([(-0.035, -0.05), (0.03, -0.07), (0.1, -0.068), (0.132, -0.068), (0.14, -0.1), (0.13, -0.17), (0.105, -0.25), (0.075, -0.31),
+                      (0.055, -0.345), (0.035, -0.29), (0.0, -0.2), (-0.035, -0.12)], 6)
+MOUST_S = curve([(0.11, -0.055), (0.14, -0.06), (0.142, -0.08), (0.115, -0.09), (0.1, -0.075)], 4)
+
+
+def heel_shapes(x, skin, sole, strap):
+    """a foot seen from behind under the hem: heel, sole edge, the sandal strap"""
+    return [(curve([(x - 0.045, 0.0), (x + 0.045, 0.0), (x + 0.05, 0.05), (x + 0.035, 0.1), (x - 0.035, 0.1), (x - 0.05, 0.05)], 4), skin),
+            ([(x - 0.05, 0.0), (x + 0.05, 0.0), (x + 0.05, 0.014), (x - 0.05, 0.014)], sole),
+            ([(x - 0.047, 0.05), (x + 0.047, 0.05), (x + 0.045, 0.062), (x - 0.045, 0.062)], strap)]
+
+
+BEARD_SIDE = curve([(-0.02, -0.01), (0.05, -0.045), (0.13, -0.05), (0.143, -0.09), (0.125, -0.15), (0.075, -0.19), (0.015, -0.175), (-0.035, -0.08)], 4)
+
+
+def eyes(name, H, brow_col, d=-0.0035):
+    """simple almond eyes with a catch-light, and brows"""
+    for k, ex in enumerate((-0.048, 0.05)):
+        piece(f"{name}Eye{k}", ell(ex, -0.004, 0.019, 0.0105, n=16), d, flat("#20120C"), H)
+        piece(f"{name}Glint{k}", ell(ex + 0.007, 0.0, 0.0045, 0.0045, n=8), d - 0.0008, flat("#F4E6D0"), H)
+        sg = 1 if ex > 0 else -1
+        piece(f"{name}Brow{k}", curve([(sg * 0.022, 0.024), (sg * 0.05, 0.032), (sg * 0.08, 0.026), (sg * 0.08, 0.017), (sg * 0.05, 0.022),
+                                       (sg * 0.024, 0.015)], 3), d - 0.0004, flat(brow_col), H)
+
+
+def layered(name, shapes, parent, d0, step=-0.0008):
+    """shapes [(pts, material)] drawn back to front, each a hair nearer the camera"""
+    for k, (pts, mat) in enumerate(shapes):
+        piece(f"{name}{k}", pts, d0 + step * k, mat, parent)
+
+
+def hand_shapes(skin, skin_l, mirror=1, sx=1.0):
+    m = lambda pts: [(mirror * sx * x, z) for x, z in pts]
+    out = [(m(curve([(-0.036, -0.47), (0.034, -0.47), (0.038, -0.53), (-0.04, -0.53)], 4)), skin)]
+    for i, x in enumerate((-0.027, -0.009, 0.009, 0.026)):
+        ln = (0.05, 0.058, 0.055, 0.045)[i]
+        out.append((m(curve([(x - 0.009, -0.52), (x + 0.009, -0.52), (x + 0.008, -0.52 - ln), (x, -0.528 - ln), (x - 0.008, -0.52 - ln)], 4)), skin))
+    out.append((m(curve([(-0.03, -0.49), (-0.016, -0.5), (-0.02, -0.545), (-0.034, -0.552), (-0.046, -0.52)], 5)), skin_l))
+    return out
+
+
+def _rot(pts, a, cx, cz):
+    c, s_ = math.cos(a), math.sin(a)
+    return [(cx + (x - cx) * c - (z - cz) * s_, cz + (x - cx) * s_ + (z - cz) * c) for x, z in pts]
+
+
+SOLE_M = flat("#3A281C")
+
+
+def foot_front_shapes(x, side, skin, skin_d, skin_l, strap):
+    """feet D, front: a natural foot turned out a little, big toe inside, strap across and round the ankle, thin sole"""
+    m = lambda pts: _rot([(x + side * px, z) for px, z in pts], side * 0.12, x, 0.0)
+    out = [(m(curve([(-0.06, 0.0), (0.062, 0.0), (0.066, 0.013), (-0.064, 0.013)], 4)), SOLE_M),
+           (m(curve([(-0.03, 0.15), (0.03, 0.15), (0.033, 0.075), (0.05, 0.045), (0.058, 0.022), (0.05, 0.012), (-0.05, 0.012),
+                     (-0.056, 0.024), (-0.046, 0.05), (-0.034, 0.075)], 5)), skin)]
+    toes = [(-0.034, 0.018, 0.019), (-0.011, 0.014, 0.012), (0.009, 0.013, 0.011), (0.027, 0.012, 0.01), (0.043, 0.011, 0.009)]
+    for tx, tz, r in toes:
+        out.append((m(ell(-tx, tz, r, r * 0.9, n=12)), skin))
+    for tx, tz, r in toes[:-1]:
+        gx = -(tx + r * 0.95)
+        out.append((m([(gx - 0.0015, 0.004), (gx + 0.0015, 0.004), (gx + 0.0012, 0.024), (gx - 0.0012, 0.024)]), skin_d))
+    out.append((m(curve([(-0.03, 0.105), (0.0, 0.11), (0.03, 0.105), (0.02, 0.07), (-0.02, 0.07)], 4)), skin_l))
+    out.append((m(curve([(-0.05, 0.038), (0.0, 0.046), (0.052, 0.038), (0.05, 0.052), (0.0, 0.06), (-0.048, 0.052)], 4)), strap))
+    out.append((m([(-0.034, 0.083), (0.034, 0.083), (0.033, 0.093), (-0.033, 0.093)]), strap))
+    return out
+
+
+def foot_side_shapes(skin, skin_d, skin_l, strap):
+    """feet D, profile (toes toward +x): sole, foot, light on the instep, toe, strap over the toes and round the ankle"""
+    return [(curve([(-0.075, 0.0), (0.13, 0.0), (0.135, 0.012), (-0.078, 0.012)], 4), SOLE_M),
+            (curve([(-0.05, 0.15), (0.02, 0.15), (0.03, 0.08), (0.08, 0.05), (0.122, 0.03), (0.128, 0.015), (0.11, 0.011), (-0.06, 0.011),
+                    (-0.072, 0.03), (-0.06, 0.07)], 5), skin),
+            (curve([(0.03, 0.1), (0.07, 0.065), (0.06, 0.058), (0.02, 0.085)], 3), skin_l),
+            (ell(0.118, 0.02, 0.013, 0.01, n=12), skin_d),
+            ([(0.04, 0.012), (0.06, 0.012), (0.085, 0.052), (0.068, 0.06)], strap),
+            ([(-0.055, 0.082), (0.03, 0.082), (0.03, 0.092), (-0.055, 0.092)], strap)]
 
 
 def pivot(name, loc, parent):
@@ -365,85 +603,164 @@ def pivot(name, loc, parent):
 class Rig:
     """a person as flat layers. view 'front' (talking) or 'side' (walking, facing local +X). facing -1 mirrors."""
 
-    def __init__(self, name, loc, pal, view="front", facing=1, hood=False, beard=None, turban=False, scale=1.0, short_beard=False):
+    def __init__(self, name, loc, pal, view="front", facing=1, hood=False, beard=None, turban=False, scale=1.0, short_beard=False, hair=None):
         self.view = view
+        self.pos = {}
         self.root = kit.empty(loc, name)
         face_cam(self.root)
-        self.inner = pivot(name + "In", (0, 0, 0), self.root)
+        self.tilt = pivot(name + "Tilt", (0, 0, 0), self.root)
+        self.tilt_con = self.tilt.constraints.new("LOCKED_TRACK")
+        self.tilt_con.target, self.tilt_con.lock_axis, self.tilt_con.track_axis = CAM, "LOCK_X", "TRACK_NEGATIVE_Y"
+        self.tilt_con.influence = 0.0
+        self.inner = pivot(name + "In", (0, 0, 0), self.tilt)
         self.inner.scale = (facing * scale, scale, scale)
         P = self.inner
         robe, robe_d, wrap, skin, sandal, belt = (flat(pal[k]) for k in ("robe", "robe_d", "wrap", "skin", "sandal", "belt"))
         robe = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.28)          # cloth: a breath of weave, darker toward the hem
         skin_d = flat(pal.get("skin_d", "#5E3A28"))
-        if view == "front":
-            self.feet = [piece(name + "FootL", ell(-0.1, 0.035, 0.075, 0.035), 0.02, sandal, P),
-                         piece(name + "FootR", ell(0.1, 0.035, 0.075, 0.035), 0.02, sandal, P)]
-            piece(name + "Robe", ROBE_FRONT, 0.0, robe, P, rim=0.01)
-            piece(name + "Fold", curve([(0.04, 1.28), (0.075, 1.28), (0.1, 0.7), (0.14, 0.06), (0.06, 0.06), (0.055, 0.7)], 4), -0.003, robe_d, P)
-            piece(name + "Belt", curve([(-0.243, 0.80), (0.0, 0.79), (0.243, 0.80), (0.243, 0.872), (0.0, 0.862), (-0.243, 0.872)], 3), -0.004, belt, P)
-            piece(name + "Neck", curve([(-0.045, 1.41), (0.055, 1.41), (0.05, 1.5), (-0.04, 1.5)], 3), -0.002, skin_d, P)
-            self.arms = []
+        skin_l, cheek = flat(_hexf(pal["skin"], 1.07)), flat(_hexf(pal["skin"], 1.12))
+        strap = sandal
+        if view == "back":
+            self.feet = [pivot(name + "FootL", (0, 0, 0), P), pivot(name + "FootR", (0, 0, 0), P)]
+            for k_, x_ in enumerate((-0.1, 0.1)):
+                layered(name + f"Heel{k_}", heel_shapes(x_, skin, flat("#3A281C"), sandal), self.feet[k_], 0.02)
+            robe_l, fold_c = flat(_hexf(pal["robe"], 1.12)), flat(_hexf(pal["robe"], 0.84))
+            piece(name + "Robe", ROBE_DRAPE, 0.0, robe, P)
+            drape = [(below(ROBE_DRAPE, 0.2), fold_c)]
+            for x0, x1, w, b in ((-0.16, -0.24, 0.026, -0.012), (-0.07, -0.1, 0.022, 0.0), (0.06, 0.1, 0.024, 0.012), (0.16, 0.235, 0.022, 0.012)):
+                drape += [(fold(x0, 0.8, x1, 0.15, 0.008, w, b), fold_c), (fold(x0 + 0.034, 0.79, x1 + 0.04, 0.16, 0.003, w * 0.4, b), robe_l)]
+            drape += [(fold(-0.1, 1.4, -0.13, 0.9, 0.012, 0.004, -0.01), fold_c), (fold(0.1, 1.4, 0.13, 0.9, 0.012, 0.004, 0.01), fold_c),
+                      (fold(0.0, 1.43, 0.0, 0.88, 0.005, 0.006), robe_d),
+                      (curve([(-0.24, 0.79), (0.0, 0.775), (0.24, 0.79), (0.242, 0.875), (0.0, 0.865), (-0.242, 0.875)], 3), belt)]
+            layered(name + "Drape", drape, P, -0.002, step=-0.0004)
+            self.arms, self.elbows = [], []
+            sleeve_m = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.0)
             for side in (-1, 1):
-                pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.205 * side, -0.03, 1.335), P)
-                piece(name + "Sleeve", SLEEVE_R if side > 0 else SLEEVE_L, 0.0, robe, pv)
-                piece(name + "Crease", curve([(0.0, -0.13), (0.014 * side, -0.13), (0.045 * side, -0.47), (0.026 * side, -0.47)], 3), -0.001, robe_d, pv)
-                piece(name + "Hand", curve([(-0.035, -0.47), (0.035, -0.47), (0.042, -0.53), (0.02, -0.585), (-0.02, -0.585), (-0.04, -0.53)], 3),
-                      0.002, skin, pv)
+                pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.19 * side, -0.03, 1.31), P)
+                self.elbows.append(build_arm(name + ("ArmL" if side < 0 else "ArmR"), pv, side, sleeve_m, fold_c, robe_l, robe_d, skin, skin_l, thumb=False))
                 self.arms.append(pv)
             self.head = pivot(name + "Head", (0, -0.01, 1.6), P)
             H = self.head
             if hood:
-                piece(name + "Hood", ell(0, 0.03, 0.21, 0.25, -0.4, math.pi + 0.4) + [(-0.27, -0.32), (0.27, -0.32)], 0.008, flat(pal["hood"]), H, rim=0.012)
-            elif turban:
-                piece(name + "TurbanBack", ell(0, 0.0, 0.155, 0.17), 0.004, wrap, H)
+                hd = flat(pal["hood"])
+                layered(name + "HoodBack", [(HOOD_FULL, hd), ([(-0.006, 0.255), (0.006, 0.255), (0.008, -0.3), (-0.008, -0.3)], robe_d),
+                                            (fold(-0.12, 0.12, -0.2, -0.28, 0.003, 0.012, -0.01), robe_d),
+                                            (fold(0.12, 0.12, 0.2, -0.28, 0.003, 0.012, 0.01), robe_d)], H, 0.0)
             else:
-                piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H, rim=0.012)
-            piece(name + "Face", ell(0.015, -0.01, 0.118, 0.142), 0.0, skin, H)
+                wd = flat(pal.get("wrap_d", "#D8CFC0"))
+                layered(name + "HeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
+                                            (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
+                                            (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
+                                            (NAPE_HAIR, flat(hair or beard or "#2B1A12")), (TURBAN_BACK, wrap)]
+                        + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal.get("wrap_d", "#D8CFC0"), 0.92))) for b in TURBAN_BANDS]
+                        + [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)], H, 0.006)
+            self.mouth = pivot(name + "Mouth", (0, 0, 0), H)
+        elif view == "front":
+            self.feet = [pivot(name + "FootL", (0, 0, 0), P), pivot(name + "FootR", (0, 0, 0), P)]
+            layered(name + "FootL", foot_front_shapes(-0.1, -1, skin, skin_d, skin_l, strap), self.feet[0], 0.02)
+            layered(name + "FootR", foot_front_shapes(0.1, 1, skin, skin_d, skin_l, strap), self.feet[1], 0.02)
+            robe_l = flat(_hexf(pal["robe"], 1.12))
+            sash_l = flat(_hexf(pal["belt"], 1.3))
+            robe_s = flat(_hexf(pal["robe"], 0.8))
+            fold_c = flat(_hexf(pal["robe"], 0.84))
+            skin_s = flat(_hexf(pal["skin"], 0.86))
+            piece(name + "Robe", ROBE_DRAPE, 0.0, robe, P)
+            drape = [(below(ROBE_DRAPE, 0.2), fold_c)]
+            for x0, x1, w, b in ((-0.16, -0.24, 0.026, -0.012), (-0.07, -0.1, 0.022, 0.0), (0.06, 0.1, 0.024, 0.012), (0.16, 0.235, 0.022, 0.012)):
+                drape += [(fold(x0, 0.8, x1, 0.15, 0.008, w, b), fold_c), (fold(x0 + 0.034, 0.79, x1 + 0.04, 0.16, 0.003, w * 0.4, b), robe_l)]
+            for x0, x1 in ((-0.13, -0.2), (0.12, 0.19)):
+                drape.append((fold(x0, 0.87, x1, 1.3, 0.012, 0.004, 0.012), fold_c))
+            drape += [(curve([(-0.075, 1.47), (0.075, 1.47), (0.03, 1.3), (0.0, 1.27), (-0.03, 1.3)], 4), flat(pal.get("under", "#E8DCC4"))),
+                      (curve([(-0.09, 1.465), (-0.075, 1.47), (0.0, 1.29), (0.075, 1.47), (0.09, 1.465), (0.0, 1.26)], 3), robe_d),
+                      (fold(0.0, 1.27, 0.005, 0.87, 0.008, 0.008), robe_d),
+                      (curve([(-0.045, 1.42), (0.055, 1.42), (0.05, 1.5), (-0.04, 1.5)], 3), skin_d),
+                      (curve([(-0.24, 0.79), (0.0, 0.775), (0.24, 0.79), (0.242, 0.875), (0.0, 0.865), (-0.242, 0.875)], 3), belt),
+                      (curve([(-0.24, 0.83), (0.0, 0.822), (0.24, 0.83), (0.24, 0.838), (0.0, 0.83), (-0.24, 0.838)], 3), sash_l),
+                      (ell(0.07, 0.825, 0.032, 0.03), sash_l),
+                      (curve([(0.055, 0.81), (0.085, 0.81), (0.1, 0.62), (0.075, 0.6), (0.06, 0.64)], 4), belt),
+                      (curve([(0.075, 0.81), (0.1, 0.81), (0.13, 0.66), (0.112, 0.64), (0.09, 0.68)], 4), sash_l)]
+            layered(name + "Drape", drape, P, -0.002, step=-0.0004)
+            self.arms, self.elbows = [], []
+            sleeve_m = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.0)
+            for side in (-1, 1):
+                pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.19 * side, -0.03, 1.31), P)
+                self.elbows.append(build_arm(name + ("ArmL" if side < 0 else "ArmR"), pv, side, sleeve_m, fold_c, robe_l, robe_d, skin, skin_l))
+                self.arms.append(pv)
+            self.head = pivot(name + "Head", (0, -0.01, 1.6), P)
+            H = self.head
+            if hood:
+                piece(name + "Hood", ell(0, 0.03, 0.21, 0.25, -0.4, math.pi + 0.4) + [(-0.27, -0.32), (0.27, -0.32)], 0.008, flat(pal["hood"]), H)
+            elif turban:
+                piece(name + "TurbanTail", TURBAN_TAIL, 0.006, flat(pal.get("wrap_d", "#D8CFC0")), H)
+            else:
+                piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H)
+            if not hood:
+                for ex in (-0.118, 0.122):
+                    piece(name + f"Ear{ex}", ell(ex, -0.005, 0.022, 0.034), 0.002, skin_d, H)
+            piece(name + "Face", FACE_EGG, 0.0, skin, H)
             if hood:   # the hood's own shadow over the brow and eyes, following the hood opening (not a band)
-                piece(name + "Shade", ell(0.015, -0.01, 0.118, 0.142, 0.12, math.pi - 0.12, 16) + ell(0.015, 0.075, 0.112, 0.05, math.pi - 0.12, 0.12, 12),
+                piece(name + "Shade", ell(0.0, -0.01, 0.118, 0.142, 0.12, math.pi - 0.12, 16) + ell(0.0, 0.075, 0.112, 0.05, math.pi - 0.12, 0.12, 12),
                       -0.002, skin_d, H)
             else:
-                piece(name + "Shade", ell(0.02, 0.03, 0.118, 0.042), -0.002, skin_d, H)        # shadow over the eyes: no eyes drawn
-            if beard and short_beard:
-                piece(name + "Beard", [(-0.112, -0.015), (-0.07, -0.05), (0.1, -0.05), (0.142, -0.015), (0.13, -0.1), (0.075, -0.165), (0.015, -0.18),
-                                       (-0.045, -0.165), (-0.1, -0.1)], -0.004, flat(beard), H)
-            elif beard:
-                piece(name + "Beard", [(-0.10, -0.045), (-0.05, -0.062), (0.08, -0.062), (0.13, -0.045), (0.11, -0.19), (0.05, -0.34), (0.01, -0.37), (-0.04, -0.33), (-0.09, -0.17)],
-                      -0.004, flat(beard), H)
+                piece(name + "Shade", BRIM_SHADE, -0.002, skin_d, H)        # shadow under the turban over the eyes: no eyes drawn
+            piece(name + "Nose", NOSE, -0.003, skin_d, H)
+            if beard:
+                piece(name + "Beard", BEARD_SHORT if short_beard else BEARD_LONG, -0.004, flat(beard), H)
+                piece(name + "Moustache", MOUSTACHE, -0.011, flat(beard), H)
             if hood:
                 piece(name + "HoodRim", ell(0, 0.03, 0.21, 0.25, 0.3, math.pi - 0.3) + ell(0.015, 0.0, 0.125, 0.15, math.pi - 0.3, 0.3), -0.006, flat(pal["hood"]), H)
             elif turban:
-                piece(name + "Turban", ell(0.0, 0.06, 0.17, 0.16, -0.05, math.pi + 0.05) + [(-0.15, 0.04), (0.15, 0.04)], -0.006, wrap, H, rim=0.012)
-                piece(name + "TurbanFold", ell(0.02, 0.12, 0.12, 0.06, 0.2, math.pi - 0.2), -0.007, flat(pal.get("wrap_d", "#D8CFC0")), H)
+                wd = pal.get("wrap_d", "#D8CFC0")
+                piece(name + "Turban", TURBAN_F, -0.006, wrap, H)
+                layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)],
+                        H, -0.0068, step=-0.0003)
             else:
                 piece(name + "Brow", ell(0, 0.01, 0.165, 0.185, 0.35, math.pi - 0.35) + ell(0.015, 0.0, 0.12, 0.125, math.pi - 0.35, 0.35), -0.006, wrap, H)
-            self.mouth = pivot(name + "Mouth", (0.03, -0.008, -0.075), H)
-            piece(name + "MouthIn", ell(0, 0, 0.034, 0.02), 0.0, flat("#3A1612"), self.mouth)
+            self.mouth = pivot(name + "Mouth", (0.0, -0.008, -0.096), H)
+            piece(name + "MouthIn", MOUTH_SHAPE, 0.0, flat("#3A1612"), self.mouth)
+            piece(name + "Lip", LIP_LINE, -0.0005, flat("#6A2A22"), self.mouth)
         else:   # side view, facing +X
-            self.feet = [piece(name + "FootFar", ell(0, 0.035, 0.085, 0.035), 0.03, flat("#2E2018"), P),
-                         None]
-            self.far_arm = pivot(name + "ArmFar", (0.0, 0.02, 1.32), P)
-            piece(name + "SleeveFar", SLEEVE_SIDE, 0.0, robe_d, self.far_arm)
-            piece(name + "HandFar", ell(0.005, -0.535, 0.038, 0.05), 0.001, skin_d, self.far_arm)
-            piece(name + "Robe", ROBE_SIDE, 0.0, robe, P, rim=0.01)
-            piece(name + "Belt", [(-0.199, 0.80), (0.175, 0.80), (0.175, 0.872), (-0.197, 0.872)], -0.004, belt, P)
-            piece(name + "Neck", [(-0.03, 1.38), (0.06, 1.38), (0.07, 1.48), (-0.03, 1.48)], -0.002, skin_d, P)
-            self.feet[1] = piece(name + "FootNear", ell(0, 0.035, 0.085, 0.035), -0.03, sandal, P)
-            self.near_arm = pivot(name + "ArmNear", (0.0, -0.04, 1.32), P)
-            piece(name + "Sleeve", SLEEVE_SIDE, 0.0, robe, self.near_arm)
-            piece(name + "Crease", curve([(0.0, -0.12), (0.014, -0.12), (0.04, -0.47), (0.022, -0.47)], 3), -0.001, robe_d, self.near_arm)
-            piece(name + "Hand", ell(0.005, -0.535, 0.04, 0.052), 0.002, skin, self.near_arm)
+            self.feet = [pivot(name + "FootFar", (0, 0, 0), P), None]
+            layered(name + "FootFar", foot_side_shapes(skin_d, flat("#3A2418"), skin_d, flat("#2A1C14")), self.feet[0], 0.03)
+            self.far_arm = pivot(name + "ArmFar", (0.0, 0.02, 1.34), P)
+            self.far_elbow = build_arm(name + "ArmFar", self.far_arm, 1, robe_d, robe_d, robe_d, flat(_hexf(pal["robe_d"], 0.85)), skin_d, skin_d,
+                                       sx=0.85, hand_side=-1, thumb=False, rest=0.0)
+            robe_s, fold_c = flat(_hexf(pal["robe"], 0.8)), flat(_hexf(pal["robe"], 0.84))
+            piece(name + "Robe", ROBE_SIDE, 0.0, robe, P)
+            layered(name + "Drape", [(below(ROBE_SIDE, 0.2), fold_c),
+                                     (fold(-0.06, 0.8, -0.13, 0.15, 0.008, 0.024, -0.01), fold_c), (fold(0.05, 0.8, 0.11, 0.16, 0.008, 0.022, 0.01), robe_d),
+                                     (fold(-0.02, 0.8, -0.03, 0.15, 0.003, 0.008, 0.0), flat(_hexf(pal["robe"], 1.12))),
+                                     (curve([(0.06, 1.47), (0.125, 1.43), (0.1, 1.37), (0.07, 1.4)], 3), flat(pal.get("under", "#E8DCC4"))),
+                                     ([(-0.199, 0.79), (0.18, 0.79), (0.18, 0.874), (-0.197, 0.874)], belt),
+                                     (curve([(-0.19, 0.82), (-0.155, 0.82), (-0.165, 0.62), (-0.195, 0.6), (-0.21, 0.66)], 4), belt)], P, -0.002, step=-0.0004)
+            piece(name + "Neck", [(-0.03, 1.38), (0.06, 1.38), (0.07, 1.5), (-0.03, 1.5)], 0.002, skin_d, P)
+            self.feet[1] = pivot(name + "FootNear", (0, 0, 0), P)
+            layered(name + "FootNear", foot_side_shapes(skin, skin_d, skin_l, strap), self.feet[1], 0.015)
+            self.near_arm = pivot(name + "ArmNear", (0.0, -0.04, 1.34), P)
+            self.near_elbow = build_arm(name + "ArmNear", self.near_arm, 1, tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.0), fold_c,
+                                        flat(_hexf(pal["robe"], 1.12)), robe_d, skin, skin_l, sx=0.85, hand_side=-1, rest=0.0)
             self.head = pivot(name + "Head", (0.02, -0.01, 1.61), P)
             H = self.head
-            piece(name + "TurbanBack", ell(-0.03, 0.0, 0.135, 0.15), 0.004, wrap, H)
-            piece(name + "Face", ell(0.035, -0.01, 0.105, 0.14) , 0.0, skin, H)
-            piece(name + "Nose", [(0.12, 0.0), (0.165, -0.035), (0.12, -0.05)], -0.001, skin, H)
+            wd = pal.get("wrap_d", "#CDB690")
+            if hood:
+                hd = flat(pal["hood"])
+                layered(name + "HoodS", [(HOOD_S, hd), (HOOD_S_IN, robe_d), (FACE_S_HOOD, skin), (NOSE_S, skin), (ell(0.07, 0.03, 0.075, 0.04), skin_d),
+                                         (HOOD_S_SIDE, hd), (BEARD_S_HOOD, flat(beard or "#E8E4DC")), (MOUST_S, flat(beard or "#E8E4DC")),
+                                         (HOOD_S_LIP, hd)], H, 0.004)
+                self.mouth = pivot(name + "Mouth", (0.10, -0.03, -0.08), H)
+                piece(name + "MouthIn", ell(0, 0, 0.001, 0.001), 0.0, skin_d, self.mouth)
+        if view == "side" and not hood:
+            P, H = self.inner, self.head
+            piece(name + "Hair", ell(-0.045, -0.02, 0.1, 0.12), 0.004, flat(hair or beard or "#2B1A12"), H)
+            piece(name + "TurbanTail", TAIL_S, 0.006, flat(wd), H)
+            piece(name + "Face", FACE_S, 0.0, skin, H)
+            piece(name + "Ear", ell(-0.02, -0.015, 0.024, 0.036), -0.0015, skin_d, H)
+            piece(name + "Nose", curve([(0.12, 0.012), (0.158, -0.03), (0.165, -0.048), (0.13, -0.052), (0.12, -0.03)], 3), -0.001, skin, H)
             piece(name + "Shade", ell(0.07, 0.03, 0.075, 0.04), -0.002, skin_d, H)
-            piece(name + "Turban", ell(-0.01, 0.07, 0.17, 0.15, -0.2, math.pi + 0.25) + [(-0.17, 0.02), (0.15, 0.03)], -0.006, wrap, H, rim=0.012)
-            piece(name + "TurbanFold", ell(0.0, 0.13, 0.12, 0.055, 0.2, math.pi - 0.2), -0.007, flat(pal.get("wrap_d", "#CDB690")), H)
-            if short_beard and beard:
-                piece(name + "Beard", [(-0.03, 0.0), (0.06, -0.05), (0.135, -0.05), (0.14, -0.1), (0.09, -0.17), (0.02, -0.16), (-0.04, -0.08)],
-                      -0.004, flat(beard), H)
+            piece(name + "Turban", TURBAN_S, -0.006, wrap, H)
+            layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)], H, -0.0068, step=-0.0003)
+            if beard:
+                piece(name + "Beard", BEARD_SIDE if short_beard else BEARD_SIDE_L, -0.004, flat(beard), H)
             self.mouth = pivot(name + "Mouth", (0.10, -0.008, -0.08), H)
             piece(name + "MouthIn", ell(0, 0, 0.022, 0.016), 0.0, flat("#3A1612"), self.mouth)
         self.mouth.scale = (1, 1, 0.25)
@@ -452,6 +769,7 @@ class Rig:
         self.shadow = card(name + "Shadow", 0.9 * scale, 0.5 * scale, (loc[0], loc[1], loc[2] + 0.01), sm, upright=False)
 
     def place(self, fr_abs, loc):
+        self.pos[fr_abs] = tuple(loc)
         self.root.location = loc
         self.root.keyframe_insert("location", frame=L(fr_abs))
         self.shadow.location = (loc[0], loc[1], 0.01 if loc[2] < 0.2 else -5)
@@ -468,6 +786,14 @@ class Rig:
     def arm(self, i, keys):
         """keys: [(t, degrees)] for arm i (front: 0 = screen-left arm, 1 = right). Positive raises it outward."""
         pv = self.arms[i]
+        sign = 1 if i == 0 else -1
+        for t, deg in keys:
+            pv.rotation_euler = (0, math.radians(deg * sign), 0)
+            pv.keyframe_insert("rotation_euler", frame=L(q(t)))
+
+    def elbow(self, i, keys):
+        """keys: [(t, degrees)] forearm bend for arm i, same sign as arm(): positive lifts the forearm outward/up"""
+        pv = self.elbows[i]
         sign = 1 if i == 0 else -1
         for t, deg in keys:
             pv.rotation_euler = (0, math.radians(deg * sign), 0)
@@ -491,6 +817,20 @@ class Rig:
 
     def walk(self, t0, t1, p0, p1, period=0.62):
         """walk from p0 to p1 between t0 and t1 (side view): stepping feet, swinging arms, bob"""
+        if self.view != "side":
+            for fr in run(t0, t1):
+                t = T(fr)
+                u = (t - t0) / (t1 - t0)
+                ph = 2 * math.pi * (t - t0) / period
+                loc = lerp(p0, p1, u)
+                self.place(fr, (loc[0], loc[1], loc[2] + 0.025 * abs(math.sin(ph))))
+                for k, foot in enumerate(self.feet):
+                    foot.location = (0.0, foot.location[1], max(0.0, 0.045 * math.cos(ph + k * math.pi)))
+                    foot.keyframe_insert("location", frame=L(fr))
+                for k, pv in enumerate(self.arms):
+                    pv.rotation_euler = (0, math.radians((4 + 5 * math.sin(ph + k * math.pi)) * (1 if k == 0 else -1)), 0)
+                    pv.keyframe_insert("rotation_euler", frame=L(fr))
+            return
         for fr in run(t0, t1):
             t = T(fr)
             u = (t - t0) / (t1 - t0)
@@ -505,6 +845,11 @@ class Rig:
             self.far_arm.rotation_euler = (0, math.radians(20 * math.sin(ph)), 0)
             self.near_arm.keyframe_insert("rotation_euler", frame=L(fr))
             self.far_arm.keyframe_insert("rotation_euler", frame=L(fr))
+            sn = math.sin(ph)
+            self.near_elbow.rotation_euler = (0, math.radians(-(8 + 16 * max(0.0, sn))), 0)
+            self.far_elbow.rotation_euler = (0, math.radians(-(8 + 16 * max(0.0, -sn))), 0)
+            self.near_elbow.keyframe_insert("rotation_euler", frame=L(fr))
+            self.far_elbow.keyframe_insert("rotation_euler", frame=L(fr))
 
     def stand_feet(self, fr_abs):
         for foot in self.feet:
@@ -525,13 +870,13 @@ def lying(name, loc):
     piece(name + "FarFoot", arc(-0.96, 0.05, 0.10, 0.05, 0, 2 * math.pi)[:-1], 0.07, SA, man)
     robe = ([(-0.92, 0.0), (-0.92, 0.10)] + arc(-0.55, 0.12, 0.38, 0.12, math.pi, math.pi * 0.5, 8)
             + arc(0.12, 0.18, 0.58, 0.16, math.pi * 0.85, math.pi * 0.25, 14) + [(0.58, 0.20), (0.62, 0.08), (0.60, 0.0)])
-    piece(name + "Robe", robe, 0.0, R, man, rim=0.014)
+    piece(name + "Robe", robe, 0.0, R, man)
     piece(name + "Fold", [(-0.80, 0.02), (-0.30, 0.10), (0.20, 0.14), (0.25, 0.10), (-0.30, 0.05), (-0.78, 0.0)], -0.004, RD, man)
     piece(name + "Belt", [(-0.10, 0.0), (-0.04, 0.0), (0.02, 0.30), (-0.05, 0.30)], -0.005, BE, man)
     piece(name + "NearFoot", arc(-0.98, 0.04, 0.09, 0.045, 0, 2 * math.pi)[:-1], -0.01, SA, man)
     piece(name + "Face", arc(0.78, 0.07, 0.09, 0.07, -math.pi * 0.9, math.pi * 0.2, 12) + [(0.74, 0.12)], -0.025, SD, man)
     piece(name + "Beard", [(0.70, 0.0), (0.87, 0.0), (0.89, 0.035), (0.81, 0.055), (0.72, 0.035)], -0.027, flat("#2B1A12"), man)
-    piece(name + "Wrap", arc(0.70, 0.13, 0.17, 0.15, -0.2, math.pi * 1.05, 18) + [(0.56, 0.02), (0.66, 0.0)], -0.03, W, man, rim=0.012)
+    piece(name + "Wrap", arc(0.70, 0.13, 0.17, 0.15, -0.2, math.pi * 1.05, 18) + [(0.56, 0.02), (0.66, 0.0)], -0.03, W, man)
     piece(name + "WrapFold", arc(0.68, 0.16, 0.10, 0.08, 0.3, math.pi * 0.95, 10), -0.034, flat("#CDB690"), man)
     piece(name + "Sleeve", [(0.38, 0.20), (0.62, 0.10), (0.98, 0.05), (1.14, 0.05), (1.14, 0.0), (0.95, 0.0), (0.60, 0.02), (0.34, 0.10)], -0.07, R, man)
     piece(name + "Hand", arc(1.20, 0.035, 0.07, 0.04, 0, 2 * math.pi)[:-1], -0.072, S, man)
@@ -547,14 +892,240 @@ def lying(name, loc):
     return man
 
 
+def lying_a(name, loc, pal):
+    """the fallen man, pose A (sketch-lying.png): face-down along the road, head toward the town (+X), the far arm
+    stretched past his head toward it, the near arm along his side. He lies along world X (he does not turn with the
+    camera) and tilts about his long axis to face it, so he reads from the drone shots as well as from the ground."""
+    man = kit.empty(loc, name)
+    tilt = pivot(name + "Tilt", (0, 0, 0), man)
+    con = tilt.constraints.new("LOCKED_TRACK")
+    con.target, con.lock_axis, con.track_axis = CAM, "LOCK_X", "TRACK_NEGATIVE_Y"
+    robe = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.0)
+    robe_d, robe_l = flat(pal["robe_d"]), flat(_hexf(pal["robe"], 1.12))
+    far, far_c, far_sk = flat(_hexf(pal["robe"], 0.7)), flat(_hexf(pal["robe"], 0.57)), flat(pal["skin_d"])
+    skin, skin_d, skin_l = flat(pal["skin"]), flat(pal["skin_d"]), flat(_hexf(pal["skin"], 1.07))
+    wrap, wrap_d, belt, beard = flat(pal["wrap"]), flat(pal["wrap_d"]), flat(pal["belt"]), flat("#2B1A12")
+    sole, sole_far = flat("#3A281C"), flat("#2A1C14")
+    X = lambda pts: [(x - 0.1, z) for x, z in pts]                 # centre the body on the root
+
+    def hand_at(x, z, ang, col, thumb=True):
+        out = [(_rot([(px * 1.1 + x, pz * 1.1 + z) for px, pz in HAND_L], ang, x, z), col)]
+        if thumb:
+            out.append((_rot([(px * 1.1 + x, pz * 1.1 + z) for px, pz in THUMB_L], ang, x, z), skin_l))
+        return out
+
+    def sleeve(x0, z0, x1, z1, w0, w1, col, cuff):
+        a_ = math.atan2(z1 - z0, x1 - x0)
+        nx, nz = -math.sin(a_), math.cos(a_)
+        mid = lambda t, w, sg: (x0 + (x1 - x0) * t + nx * w * sg, z0 + (z1 - z0) * t + nz * w * sg)
+        pts = [mid(0, w0, 1), mid(0.5, (w0 + w1) / 2 * 1.05, 1), mid(1, w1, 1), mid(1, w1, -1), mid(0.5, (w0 + w1) / 2 * 1.05, -1), mid(0, w0, -1)]
+        return [(curve(pts, 4), col), ([mid(0.88, w1 * 1.05, 1), mid(1, w1 * 1.1, 1), mid(1, w1 * 1.1, -1), mid(0.88, w1 * 1.05, -1)], cuff)]
+
+    sh = []
+    for col, so, o in ((far_sk, sole_far, 0.05), (skin, sole, 0.0)):        # feet on their toes, soles up
+        sh += [(curve([(-0.76 + o, 0.13), (-0.79 + o, 0.06), (-0.87 + o, 0.012), (-0.95 + o, 0.006), (-0.94 + o, 0.035), (-0.86 + o, 0.1),
+                       (-0.8 + o, 0.15)], 4), col),
+               (curve([(-0.8 + o, 0.15), (-0.86 + o, 0.1), (-0.94 + o, 0.035), (-0.955 + o, 0.045), (-0.875 + o, 0.12), (-0.815 + o, 0.17)], 3), so)]
+    sh += sleeve(0.45, 0.24, 1.08, 0.07, 0.07, 0.065, far, far_c) + hand_at(1.1, 0.065, math.radians(90), far_sk, False)
+    sh.append((curve([(-0.8, 0.012), (-0.83, 0.09), (-0.78, 0.175), (-0.6, 0.165), (-0.4, 0.2), (-0.2, 0.28), (-0.06, 0.262), (0.05, 0.235),
+                      (0.2, 0.275), (0.38, 0.31), (0.52, 0.3), (0.6, 0.24), (0.6, 0.06), (0.45, 0.008), (0.0, 0.0), (-0.45, 0.0)], 5), robe))
+    for x0, ztop in ((-0.56, 0.17), (-0.32, 0.22), (0.18, 0.27), (0.36, 0.3)):            # cloth falling to the ground
+        sh.append((fold(x0, ztop - 0.02, x0 - 0.02, 0.015, 0.004, 0.014, 0.0), robe_d))
+    sh.append((fold(-0.2, 0.26, -0.24, 0.02, 0.003, 0.008, 0.0), robe_l))
+    sh.append((curve([(-0.82, 0.03), (-0.3, 0.012), (0.3, 0.008), (0.58, 0.02), (0.58, 0.045), (0.3, 0.035), (-0.3, 0.04), (-0.81, 0.06)], 3), robe_d))
+    sh.append((curve([(0.02, 0.005), (0.055, 0.005), (0.07, 0.245), (0.035, 0.25)], 3), belt))
+    sh.append((curve([(0.02, 0.06), (0.05, 0.06), (-0.05, 0.012), (-0.18, 0.006), (-0.18, 0.022), (-0.06, 0.03)], 3), belt))
+    sh += [(ell(0.81, 0.07, 0.1, 0.07), skin),                                             # head resting on its cheek
+           (curve([(0.86, 0.12), (0.9, 0.075), (0.915, 0.06), (0.895, 0.055), (0.87, 0.08)], 3), skin_d),
+           (curve([(0.76, 0.02), (0.86, 0.012), (0.95, 0.008), (0.955, 0.035), (0.91, 0.055), (0.82, 0.05)], 4), beard),
+           (ell(0.71, 0.155, 0.11, 0.095), wrap),
+           (curve([(0.61, 0.13), (0.7, 0.19), (0.79, 0.235), (0.8, 0.215), (0.7, 0.165), (0.61, 0.105)], 3), wrap_d),
+           (curve([(0.63, 0.19), (0.69, 0.225), (0.75, 0.248), (0.755, 0.232), (0.69, 0.205), (0.635, 0.17)], 3), wrap_d),
+           (curve([(0.79, 0.075), (0.82, 0.21), (0.845, 0.2), (0.815, 0.07)], 3), wrap)]
+    sh += sleeve(0.42, 0.2, 0.05, 0.06, 0.075, 0.07, robe, robe_d) + hand_at(0.04, 0.06, math.radians(-75), skin)
+    layered(name + "Body", [(X(p), m) for p, m in sh], tilt, 0.0, step=-0.0008)
+    # the turban's loose end on the ground, stirred by the wind
+    tail = pivot(name + "Tail", (0.6 - 0.1, 0.002, 0.1), tilt)
+    piece(name + "TailCloth", [(x - 0.5, z - 0.1) for x, z in curve([(0.6, 0.12), (0.54, 0.05), (0.42, 0.012), (0.3, 0.006), (0.3, 0.022), (0.44, 0.03),
+                                                                    (0.56, 0.09)], 3)], 0.0, wrap_d, tail)
+    for fr in run(0.0, 60.3, 2):
+        t = T(fr)
+        tail.rotation_euler = (0, math.radians(3 * math.sin(t * 2.1) + 1.5 * math.sin(t * 5.3)), 0)
+        tail.keyframe_insert("rotation_euler", frame=L(fr))
+    sm, _ = soft_glow("#3A1E0E", 0.0, name + "Shadow", power=1.1, alpha=0.5)
+    man["shadow"] = card(name + "Shadow", 2.6, 1.0, (loc[0] + 0.1, loc[1] + 0.15, 0.012), sm, upright=False).name
+    return man
+
+
+class Person:
+    """one man drawn three ways (front, side, back) standing in the same spot. yaw: the way he faces in the world (degrees, 0 = +X,
+    90 = +Y). Each frame the camera's angle to him picks the drawing that matches, so as the camera moves round him he turns."""
+    ALL = []
+
+    def __init__(self, name, loc, pal, yaw, facing=1, **kw):
+        self.name, self.loc, self.yaw = name, tuple(loc), math.radians(yaw)
+        self.v = {k: Rig(name + k[0].upper(), loc, pal, view=k, facing=facing if k != "side" else 1, **kw) for k in ("front", "side", "back")}
+        self.wins, self.force = None, []
+        Person.ALL.append(self)
+
+    def window(self, wins):
+        self.wins = wins
+
+    def pos(self, fr):
+        d = self.v["side"].pos
+        if not d:
+            return self.loc
+        ks = [k for k in d if k <= fr]
+        return d[max(ks)] if ks else d[min(d)]
+
+    def walk(self, *a_, **kw):
+        for r in self.v.values():
+            r.walk(*a_, **kw)
+
+    def breathe(self, t0, t1):
+        for r in self.v.values():
+            r.breathe(t0, t1)
+
+    def talk(self, t0, t1, gain=1.0):
+        for k in ("front", "side"):
+            self.v[k].talk(t0, t1, gain)
+
+    def head_keys(self, keys):
+        for r in self.v.values():
+            r.head_keys(keys)
+
+    def stand_feet(self, fr):
+        for r in self.v.values():
+            r.stand_feet(fr)
+
+    def arm(self, i, keys):
+        self.v["front"].arm(i, keys)
+        self.v["back"].arm(1 - i, keys)
+        pv = self.v["side"].near_arm if i == 1 else self.v["side"].far_arm
+        for t, deg in keys:                       # an arm lifted out to the side, seen side-on, comes forward
+            pv.rotation_euler = (0, math.radians(-(deg - 4) * 0.8), 0)
+            pv.keyframe_insert("rotation_euler", frame=L(q(t)))
+
+    def elbow(self, i, keys):
+        self.v["front"].elbow(i, keys)
+        self.v["back"].elbow(1 - i, keys)
+        pv = self.v["side"].near_elbow if i == 1 else self.v["side"].far_elbow
+        for t, deg in keys:
+            pv.rotation_euler = (0, math.radians(-max(0.0, deg + 5) * 0.9), 0)
+            pv.keyframe_insert("rotation_euler", frame=L(q(t)))
+
+
+def lying_shapes_profile(pal, mats):
+    """the fallen man in profile (pose A), head toward local +x, face to the ground (sketch-lying2.png, head 1)"""
+    m = mats
+    sh = []
+    for col, so, o in ((m["far_sk"], m["sole_far"], 0.05), (m["skin"], m["sole"], 0.0)):        # feet on their toes, soles up
+        sh += [(curve([(-0.76 + o, 0.13), (-0.79 + o, 0.06), (-0.87 + o, 0.012), (-0.95 + o, 0.006), (-0.94 + o, 0.035), (-0.86 + o, 0.1),
+                       (-0.8 + o, 0.15)], 4), col),
+               (curve([(-0.8 + o, 0.15), (-0.86 + o, 0.1), (-0.94 + o, 0.035), (-0.955 + o, 0.045), (-0.875 + o, 0.12), (-0.815 + o, 0.17)], 3), so)]
+    sh += lie_sleeve(0.45, 0.24, 1.08, 0.07, 0.07, 0.065, m["far"], m["far_c"]) + lie_hand(1.1, 0.065, math.radians(90), m["far_sk"], m, False)
+    sh.append((curve([(-0.8, 0.012), (-0.83, 0.09), (-0.78, 0.175), (-0.6, 0.165), (-0.4, 0.2), (-0.2, 0.28), (-0.06, 0.262), (0.05, 0.235),
+                      (0.2, 0.275), (0.38, 0.31), (0.52, 0.3), (0.6, 0.24), (0.6, 0.06), (0.45, 0.008), (0.0, 0.0), (-0.45, 0.0)], 5), m["robe"]))
+    for x0, ztop in ((-0.56, 0.17), (-0.32, 0.22), (0.18, 0.27), (0.36, 0.3)):
+        sh.append((fold(x0, ztop - 0.02, x0 - 0.02, 0.015, 0.004, 0.014, 0.0), m["robe_d"]))
+    sh.append((fold(-0.2, 0.26, -0.24, 0.02, 0.003, 0.008, 0.0), m["robe_l"]))
+    sh.append((curve([(-0.82, 0.03), (-0.3, 0.012), (0.3, 0.008), (0.58, 0.02), (0.58, 0.045), (0.3, 0.035), (-0.3, 0.04), (-0.81, 0.06)], 3), m["robe_d"]))
+    sh.append((curve([(0.02, 0.005), (0.055, 0.005), (0.07, 0.245), (0.035, 0.25)], 3), m["belt"]))
+    sh.append((curve([(0.02, 0.06), (0.05, 0.06), (-0.05, 0.012), (-0.18, 0.006), (-0.18, 0.022), (-0.06, 0.03)], 3), m["belt"]))
+    # the head: his side-view head turned face-down, the turban's loose end lying on the road
+    sh.append((curve([(0.6, 0.12), (0.54, 0.05), (0.42, 0.012), (0.3, 0.006), (0.3, 0.022), (0.44, 0.03), (0.56, 0.09)], 3), m["wrap_d"]))
+    head = [(ell(-0.045, -0.02, 0.1, 0.12), m["beard"]), (FACE_S, m["skin"]), (ell(-0.02, -0.015, 0.024, 0.036), m["skin_d"]), (NOSE_S, m["skin"]),
+            (ell(0.07, 0.03, 0.075, 0.04), m["skin_d"]), (BEARD_SIDE, m["beard"]), (TURBAN_S, m["wrap"])] + \
+           [(b, m["wrap_d"]) for b in TURBAN_BANDS] + [(TURBAN_BRIM, m["wrap"])]
+    ca, sa = math.cos(math.radians(-78)), math.sin(math.radians(-78))
+    sh += [([(0.74 + x * ca - z * sa, 0.175 + x * sa + z * ca) for x, z in pts], c) for pts, c in head]
+    sh += lie_sleeve(0.42, 0.2, 0.05, 0.06, 0.075, 0.07, m["robe"], m["robe_d"]) + lie_hand(0.04, 0.06, math.radians(-75), m["skin"], m)
+    return [([(x - 0.1, z) for x, z in pts], c) for pts, c in sh]
+
+
+def lying_shapes_top(pal, m):
+    """the fallen man from above: face-down along the road, head and reaching arm toward the town (local +z = world +y)"""
+    sh = []
+    for x in (-0.085, 0.09):                                    # soles, toes dug in
+        sh += [(curve([(x - 0.045, -0.82), (x + 0.045, -0.82), (x + 0.05, -0.92), (x + 0.03, -1.0), (x - 0.03, -1.0), (x - 0.05, -0.92)], 4), m["sole"]),
+               (curve([(x - 0.032, -0.84), (x + 0.032, -0.84), (x + 0.036, -0.92), (x + 0.02, -0.975), (x - 0.02, -0.975), (x - 0.036, -0.92)], 4), m["sandal"])]
+    sh += lie_sleeve(0.17, 0.42, 0.3, 1.02, 0.075, 0.065, m["robe"], m["robe_d"]) + lie_hand(0.305, 1.04, math.radians(178), m["skin"], m)
+    sh.append((curve(mirror_half([(0.0, 0.56), (0.13, 0.55), (0.25, 0.48), (0.27, 0.3), (0.22, 0.05), (0.23, -0.3), (0.27, -0.62), (0.3, -0.83),
+                                  (0.18, -0.87), (0.0, -0.84)]), 5), m["robe"]))
+    for x0, x1 in ((-0.15, -0.2), (-0.06, -0.07), (0.07, 0.08), (0.16, 0.21)):
+        sh += [(fold(x0, -0.05, x1, -0.82, 0.004, 0.016, 0.0), m["robe_d"]), (fold(x0 + 0.03, -0.08, x1 + 0.035, -0.8, 0.002, 0.006, 0.0), m["robe_l"])]
+    sh += [(fold(0.0, 0.5, 0.0, 0.1, 0.012, 0.004), m["robe_d"]),
+           (curve([(-0.225, 0.02), (0.0, 0.0), (0.225, 0.02), (0.228, 0.1), (0.0, 0.085), (-0.228, 0.1)], 3), m["belt"]),
+           (curve([(0.06, 0.04), (0.1, 0.04), (0.15, -0.18), (0.11, -0.2), (0.09, -0.1)], 4), m["belt"])]
+    sh += lie_sleeve(-0.2, 0.44, -0.31, -0.08, 0.075, 0.068, m["robe"], m["robe_d"]) + lie_hand(-0.315, -0.1, math.radians(5), m["skin"], m)
+    sh += [(ell(-0.11, 0.62, 0.05, 0.05), m["beard"]), (ell(-0.115, 0.67, 0.022, 0.03), m["skin_d"]),
+           (curve([(0.1, 0.62), (0.2, 0.6), (0.3, 0.6), (0.38, 0.62), (0.38, 0.65), (0.3, 0.64), (0.2, 0.65), (0.11, 0.67)], 3), m["wrap_d"]),
+           (ell(0.0, 0.7, 0.125, 0.15), m["wrap"]),
+           (curve([(-0.11, 0.65), (-0.02, 0.6), (0.1, 0.68), (0.06, 0.71), (-0.03, 0.66), (-0.1, 0.7)], 3), m["wrap_d"]),
+           (curve([(-0.1, 0.76), (0.0, 0.7), (0.11, 0.76), (0.07, 0.79), (-0.01, 0.74), (-0.08, 0.8)], 3), m["wrap_d"]),
+           (ell(0.0, 0.73, 0.04, 0.04), m["wrap_d"])]
+    return sh
+
+
+def lie_hand(x, z, ang, col, m, thumb=True):
+    out = [(_rot([(px * 1.1 + x, pz * 1.1 + z) for px, pz in HAND_L], ang, x, z), col)]
+    if thumb:
+        out.append((_rot([(px * 1.1 + x, pz * 1.1 + z) for px, pz in THUMB_L], ang, x, z), m["skin_l"]))
+    return out
+
+
+def lie_sleeve(x0, z0, x1, z1, w0, w1, col, cuff):
+    a_ = math.atan2(z1 - z0, x1 - x0)
+    nx, nz = -math.sin(a_), math.cos(a_)
+    mid = lambda t, w, sg: (x0 + (x1 - x0) * t + nx * w * sg, z0 + (z1 - z0) * t + nz * w * sg)
+    pts = [mid(0, w0, 1), mid(0.5, (w0 + w1) / 2 * 1.05, 1), mid(1, w1, 1), mid(1, w1, -1), mid(0.5, (w0 + w1) / 2 * 1.05, -1), mid(0, w0, -1)]
+    return [(curve(pts, 4), col), ([mid(0.88, w1 * 1.05, 1), mid(1, w1 * 1.1, 1), mid(1, w1 * 1.1, -1), mid(0.88, w1 * 1.05, -1)], cuff)]
+
+
+class Fallen:
+    """the fallen man lying along the road (world +y, toward the good town): a drawing from above for high cameras, and his profile on a
+    card standing along his body for low ones (one card for each side, so the near arm is always nearest)."""
+
+    def __init__(self, name, loc, pal):
+        self.loc = loc
+        m = dict(robe=tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.0), robe_d=flat(pal["robe_d"]), robe_l=flat(_hexf(pal["robe"], 1.12)),
+                 far=flat(_hexf(pal["robe"], 0.7)), far_c=flat(_hexf(pal["robe"], 0.57)), far_sk=flat(pal["skin_d"]),
+                 skin=flat(pal["skin"]), skin_d=flat(pal["skin_d"]), skin_l=flat(_hexf(pal["skin"], 1.07)), wrap=flat(pal["wrap"]),
+                 wrap_d=flat(pal["wrap_d"]), belt=flat(pal["belt"]), beard=flat("#2B1A12"), sole=flat("#3A281C"), sole_far=flat("#2A1C14"),
+                 sandal=flat(pal["sandal"]))
+        self.v = {}
+        top = kit.empty((loc[0], loc[1], 0.016), name + "Top")
+        top.rotation_euler = (math.radians(-90), 0, 0)
+        layered(name + "TopBody", lying_shapes_top(pal, m), top, 0.0, step=-0.0008)
+        self.v["top"] = top
+        prof = lying_shapes_profile(pal, m)
+        for key, yaw, mx in (("px", 90, 1), ("nx", -90, -1)):
+            root = kit.empty(loc, name + key)
+            root.rotation_euler = (0, 0, math.radians(yaw))
+            root.scale = (mx, 1, 1)
+            tilt = pivot(name + key + "Tilt", (0, 0, 0), root)
+            con = tilt.constraints.new("LOCKED_TRACK")
+            con.target, con.lock_axis, con.track_axis = CAM, "LOCK_X", "TRACK_NEGATIVE_Y"
+            con.influence = 0.6
+            layered(name + key + "Body", prof, tilt, 0.0, step=-0.0008)
+            self.v[key] = root
+        sm, _ = soft_glow("#3A1E0E", 0.0, name + "Shadow", power=1.1, alpha=0.5)
+        self.shadow = card(name + "Shadow", 2.4, 1.0, (loc[0], loc[1], 0.012), sm, upright=False, yaw=90)
+        self.wins = None
+
+    def window(self, wins):
+        self.wins = wins
+
+
+
 KILLER = dict(robe="#9E2430", robe_d="#7A1A24", wrap="#E6D3B3", wrap_d="#CDB690", skin="#8A5A3C", skin_d="#5E3A28", sandal="#4A3326", belt="#3A2A22")
 MONK = dict(robe="#1F2442", robe_d="#161A33", hood="#1F2442", wrap="#1F2442", skin="#A0704E", skin_d="#6E4A32", sandal="#2A2420", belt="#12142A")
 SCHOLAR = dict(robe="#2F5596", robe_d="#24447A", wrap="#F2EEE6", wrap_d="#DCD5C8", skin="#7E5236", skin_d="#583822", sandal="#3A2A20", belt="#1E2E52")
 
 # ================================================================ SET 1: the desert road (origin 0, 0, 0)
 SAND, ROAD = "#C9955E", "#DDB07A"
-ground_poly("Ground", [(-200, -70), (200, -70), (200, 260), (-200, 260)], 0, tex_mat(SAND, var=0.07, scale=0.12, grime=0.0, ripple=0.06, ripple_scale=0.35))
-ground_poly("Road", [(-1.35, -70), (1.35, -70), (1.05, 30), (0.55, 160), (-0.55, 160), (-1.05, 30)], 0.004, tex_mat(ROAD, var=0.09, scale=0.6, grime=0.0, ripple=0.03, ripple_scale=0.8))
+ground_poly("Ground", [(-200, -70), (200, -70), (200, 260), (-200, 260)], 0, tex_mat(SAND, var=0.07, scale=0.12, grime=0.0, ripple=0.04, ripple_scale=0.35, img="sand_01", tile=3.5))
+ground_poly("Road", [(-1.35, -70), (1.35, -70), (1.05, 30), (0.55, 160), (-0.55, 160), (-1.05, 30)], 0.004, tex_mat(ROAD, var=0.09, scale=0.6, grime=0.0, img="gravelly_sand", tile=2.0))
 for i in range(40):
     side = random.choice((-1, 1))
     y, x, r = random.uniform(-20, 16), side * random.uniform(1.4, 3.6), random.uniform(0.05, 0.13)
@@ -584,7 +1155,7 @@ for i in range(16):
     w, h = random.uniform(2.5, 5.0), random.uniform(2.5, 6.0)
     y = random.uniform(-40, -32)
     house(f"BadHouse{i}", x, y, w, random.uniform(2.5, 4.0), h, random.choice(("#3A2222", "#442828", "#301A1A")), yaw=math.pi, door="#1A0E0C",
-          windows=random.choice((0, 1, 2)), glow=random.random() < 0.35, shade=(1.0, 0.8, 1.1, 0.7, 0.9), ao=False)
+          windows=random.choice((0, 1, 2)), glow=random.random() < 0.35, shade=(1.0, 0.8, 1.1, 0.7, 0.9), ao=False, img="red_plaster_weathered")
 # the monk's hut on a mound beside the road
 card("Mound", 9, 2.2, (-9, 14, 0), soft_glow("#C08A55", 1.0, "Mound", power=0.5)[0], base=True)
 hut = house("Hut", -9, 14.9, 3.2, 1.8, 2.4, "#B98F68", door="#2E1E12", windows=0)
@@ -608,9 +1179,9 @@ for i in range(16):
         kit.key(st, "location", keys, ease="linear")
 
 # --- the people on the road
-K_STAND = Rig("KStand", (0.2, -8, 0), KILLER, view="front", turban=True, beard="#2B1A12", short_beard=True)
-K_WALK = Rig("KWalk", (0, -8, 0), KILLER, view="side", beard="#2B1A12", short_beard=True)
-K_LIE = lying("KLie", (0.05, 0.1, 0.0))
+K_STAND = Person("KStand", (0.2, -8, 0), KILLER, yaw=-90, turban=True, beard="#2B1A12", short_beard=True)
+K_WALK = Person("KWalk", (0, -8, 0), KILLER, yaw=90, turban=True, beard="#2B1A12", short_beard=True)
+K_LIE = Fallen("KLie", (0.05, 0.1, 0.0), KILLER)
 
 # --- the angels: light only. Two groups facing each other over him, and one more light (the angel in the form of a man)
 OUTER, CORE = 1.4, 2.0
@@ -717,16 +1288,16 @@ close_set("road")
 X2 = 300
 for i in range(16):
     x = X2 - 4 + i * 0.5
-    wall_poly(f"Plank{i}", [(0.012, 0), (0.488, 0), (0.488, 3.4), (0.012, 3.4)], 0, tex_mat("#5A3A22" if i % 2 else "#4E321D", var=0.12, scale=3.0, grime=0.3, grain=0.22, ripple_scale=1.6), loc=(x, 2.0, 0))
+    wall_poly(f"Plank{i}", [(0.012, 0), (0.488, 0), (0.488, 3.4), (0.012, 3.4)], 0, tex_mat("#5A3A22" if i % 2 else "#4E321D", var=0.08, scale=3.0, grime=0.3, img="old_planks_02", tile=1.6), loc=(x, 2.0, 0))
     wall_poly(f"PlankGap{i}", [(0, 0), (0.5, 0), (0.5, 3.4), (0, 3.4)], 0.01, flat("#1E120A"), loc=(x, 2.0, 0))
-ground_poly("RoomCeiling", [(X2 - 6, -5), (X2 + 6, -5), (X2 + 6, 2.05), (X2 - 6, 2.05)], 3.3, tex_mat("#2A1A10", var=0.12, scale=2.0, grime=0.0, grain=0.2, ripple_scale=1.2))
+ground_poly("RoomCeiling", [(X2 - 6, -5), (X2 + 6, -5), (X2 + 6, 2.05), (X2 - 6, 2.05)], 3.3, tex_mat("#2A1A10", var=0.08, scale=2.0, grime=0.0, img="weathered_brown_planks", tile=1.6))
 for i in range(6):
     yb = -4.0 + i * 1.2
     box(f"RoomBeam{i}", X2 - 6, yb, 3.12, X2 + 6, yb + 0.18, 3.3, "#3A2616", var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
 for sx in (-4.0, 4.0):
-    wall_poly(f"RoomSide{sx}", [(-5, 0), (2, 0), (2, 3.4), (-5, 3.4)], 0, tex_mat("#43291A", var=0.12, scale=3.0, grime=0.3, grain=0.2, ripple_scale=1.6),
+    wall_poly(f"RoomSide{sx}", [(-5, 0), (2, 0), (2, 3.4), (-5, 3.4)], 0, tex_mat("#43291A", var=0.08, scale=3.0, grime=0.3, img="old_planks_02", tile=1.6),
               loc=(X2 + sx, 0, 0)).rotation_euler = (0, 0, math.radians(90))
-ground_poly("RoomFloor", [(X2 - 6, -4), (X2 + 6, -4), (X2 + 6, 2), (X2 - 6, 2)], 0, tex_mat("#3A2618", var=0.12, scale=2.0, grime=0.0, grain=0.2, ripple_scale=1.2))
+ground_poly("RoomFloor", [(X2 - 6, -4), (X2 + 6, -4), (X2 + 6, 2), (X2 - 6, 2)], 0, tex_mat("#3A2618", var=0.08, scale=2.0, grime=0.0, img="weathered_brown_planks", tile=1.4))
 wall_poly("Window", [(-0.32, 0), (0.32, 0), (0.32, 0.7), (-0.32, 0.7)], -0.01, flat("#F4D7A0", strength=1.4), loc=(X2 + 1.9, 2.0, 1.9))
 for bx in (-0.11, 0.11):
     wall_poly(f"WinBar{bx}", [(-0.02, 0), (0.02, 0), (0.02, 0.7), (-0.02, 0.7)], -0.02, flat("#3A2616"), loc=(X2 + 1.9 + bx, 2.0, 1.9))
@@ -744,30 +1315,30 @@ BLACK = card("Black", 3, 3, (X2 + 0.35, -0.25, 0.95), flat("#000000"))
 shaft = card("WinShaft", 0.9, 3.6, (X2 + 1.15, 1.7, 1.35), soft_glow("#FFD8A0", 1.0, "WinShaft", power=1.2, alpha=0.32)[0])
 shaft.rotation_euler = (0, math.radians(-32), 0)
 room_dust = kit.motes(40, center=(X2 + 0.3, 0.8, 1.4), spread=(4, 2.5, 2.2), size=0.006, color="#FFD9A0", strength=1.2, seed=9)
-K_ROOM = Rig("KRoom", (X2 - 1.1, 0.2, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
-MONK_R = Rig("Monk", (X2 + 0.95, 1.0, -0.38), MONK, view="front", facing=-1, hood=True, beard="#E8E4DC")
+K_ROOM = Person("KRoom", (X2 - 1.1, 0.2, 0), KILLER, yaw=-35, facing=1, turban=True, beard="#2B1A12", short_beard=True)
+MONK_R = Person("Monk", (X2 + 0.95, 1.55, -0.15), MONK, yaw=-130, facing=-1, hood=True, beard="#E8E4DC")
 close_set("room")
 
 # ================================================================ SET 3: the scholar's house, the doorway and the bright street (origin 600, 0, 0)
 X3 = 600
-wall_poly("DoorWallL", [(-6, 0), (-0.7, 0), (-0.7, 3.6), (-6, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
-wall_poly("DoorWallR", [(0.7, 0), (6, 0), (6, 3.6), (0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
-wall_poly("DoorLintel", [(-0.7, 2.45), (0.7, 2.45), (0.7, 3.6), (-0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
+wall_poly("DoorWallL", [(-6, 0), (-0.7, 0), (-0.7, 3.6), (-6, 3.6)], 0, tex_mat("#2E1F16", var=0.1, scale=2.2, grime=0.3, img="rough_block_wall", tile=1.8), loc=(X3, 3.0, 0))
+wall_poly("DoorWallR", [(0.7, 0), (6, 0), (6, 3.6), (0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.1, scale=2.2, grime=0.3, img="rough_block_wall", tile=1.8), loc=(X3, 3.0, 0))
+wall_poly("DoorLintel", [(-0.7, 2.45), (0.7, 2.45), (0.7, 3.6), (-0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.1, scale=2.2, grime=0.3, img="rough_block_wall", tile=1.8), loc=(X3, 3.0, 0))
 wall_poly("DoorJamb", [(-0.78, 0), (-0.7, 0), (-0.7, 2.45), (-0.78, 2.45)], -0.01, flat("#4A3424"), loc=(X3, 3.0, 0))
 wall_poly("DoorJambR", [(0.7, 0), (0.78, 0), (0.78, 2.45), (0.7, 2.45)], -0.01, flat("#4A3424"), loc=(X3, 3.0, 0))
 leaf = wall_poly("DoorLeaf", [(0, 0), (1.25, 0), (1.25, 2.4), (0, 2.4)], 0, flat("#3E2A1C"), loc=(X3 - 0.7, 3.0, 0))
 leaf.rotation_euler = (0, 0, math.radians(-115))
-wall_poly("SideWall", [(-3, 0), (3, 0), (3, 3.6), (-3, 3.6)], 0, tex_mat("#2A1C12", var=0.14, scale=2.2, grime=0.3), loc=(X3 + 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+wall_poly("SideWall", [(-3, 0), (3, 0), (3, 3.6), (-3, 3.6)], 0, tex_mat("#2A1C12", var=0.1, scale=2.2, grime=0.3, img="rough_block_wall", tile=1.8), loc=(X3 + 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
 ground_poly("DoorCeiling", [(X3 - 6, -5), (X3 + 6, -5), (X3 + 6, 3.0), (X3 - 6, 3.0)], 3.4, flat("#22170F"))
 for i in range(7):
     yb = -4.2 + i * 1.15
     ground_poly(f"DoorBeamWood{i}", [(X3 - 6, yb), (X3 + 6, yb), (X3 + 6, yb + 0.16), (X3 - 6, yb + 0.16)], 3.32, flat("#3A2818"))
-wall_poly("SideWallL", [(-4, 0), (3, 0), (3, 3.6), (-4, 3.6)], 0, tex_mat("#2E1F14", var=0.14, scale=2.2, grime=0.3), loc=(X3 - 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+wall_poly("SideWallL", [(-4, 0), (3, 0), (3, 3.6), (-4, 3.6)], 0, tex_mat("#2E1F14", var=0.1, scale=2.2, grime=0.3, img="rough_block_wall", tile=1.8), loc=(X3 - 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
 wall_poly("BackWall", [(-6, 0), (6, 0), (6, 3.6), (-6, 3.6)], 0, flat("#24180F"), loc=(X3, -5.0, 0))
-ground_poly("DoorFloor", [(X3 - 6, -4), (X3 + 6, -4), (X3 + 6, 3), (X3 - 6, 3)], 0, tex_mat("#4A3422", var=0.1, scale=3.0, grime=0.0, brick=("#24170E", 1.6)))
+ground_poly("DoorFloor", [(X3 - 6, -4), (X3 + 6, -4), (X3 + 6, 3), (X3 - 6, 3)], 0, tex_mat("#4A3422", var=0.08, scale=3.0, grime=0.0, img="floor_bricks_02", tile=1.4))
 card("FloorSpill", 2.2, 3.4, (X3 + 0.1, 1.4, 0.006), soft_glow("#FFE2B0", 1.1, "FloorSpill", power=1.2, alpha=0.6)[0], upright=False)
 card("DoorBeam", 2.0, 3.0, (X3, 2.2, 1.3), soft_glow("#FFE9C4", 1.0, "DoorBeam", power=1.4, alpha=0.14)[0])
-ground_poly("Street", [(X3 - 30, 3), (X3 + 30, 3), (X3 + 30, 80), (X3 - 30, 80)], 0, tex_mat("#EAD0A4", var=0.08, scale=0.5, grime=0.0, ripple=0.04, ripple_scale=0.6))
+ground_poly("Street", [(X3 - 30, 3), (X3 + 30, 3), (X3 + 30, 80), (X3 - 30, 80)], 0, tex_mat("#EAD0A4", var=0.08, scale=0.5, grime=0.0, img="mud_cracked_dry_03", tile=2.5))
 for i, (x, y, w, h, c) in enumerate(((-3.2, 9, 3.0, 4.2, "#EBD3AA"), (3.4, 10, 3.2, 3.6, "#F2DEBA"), (-2.6, 16, 2.6, 3.0, "#F5E4C6"), (2.8, 18, 2.8, 3.4, "#F3E0BE"))):
     house(f"StreetHouse{i}", X3 + x, y, w, 2.4, h, c, windows=2)
 for x in (-1.0, 1.0):
@@ -778,8 +1349,8 @@ card("StreetSun", 30, 30, (X3, 38, 9), soft_glow("#FFF6E4", 2.2, "StreetSun", po
 for i, (x, y, h, ln) in enumerate(((-5.0, 13, 5.8, 1), (5.4, 21, 6.4, -1), (-1.8, 30, 6.8, 1))):
     palm(f"StreetPalm{i}", (X3 + x, y, 0), h, ln * 0.6)
 door_dust = kit.motes(50, center=(X3, 1.8, 1.3), spread=(1.8, 2.5, 2.4), size=0.006, color="#FFF0D0", strength=1.6, seed=13)
-K_DOOR = Rig("KDoor", (X3, 3.25, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
-SCH = Rig("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, view="front", facing=-1, turban=True, beard="#EDEAE4")
+K_DOOR = Person("KDoor", (X3, 3.25, 0), KILLER, yaw=-62, facing=1, turban=True, beard="#2B1A12", short_beard=True)
+SCH = Person("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, yaw=-150, facing=-1, turban=True, beard="#EDEAE4", hair="#CFC8BC")
 close_set("door")
 
 # ================================================================ SET 4: the map (origin 900, 0, 0), seen from above
@@ -832,8 +1403,8 @@ SHOTS = [
     (9.20, "road", (-3.0, 4.0, 1.6), (-4.5, 7.0, 2.0), (-9, 14, 1.8), (-9, 14, 1.8), 35),              # the monk's hut
     (10.25, "room", (0.4, -3.2, 1.45), (0.2, -2.8, 1.45), (-1.1, 0.2, 1.3), (-1.1, 0.2, 1.3), 35),     # I have killed 99
     (11.90, "room", (-0.75, -1.5, 1.58), (-0.8, -1.2, 1.58), (-1.1, 0.2, 1.5), (-1.1, 0.2, 1.5), 35),  # can I still repent?
-    (13.30, "room", (0.2, -2.0, 1.2), (0.3, -1.7, 1.15), (0.85, 1.0, 1.0), (0.85, 1.0, 1.0), 35),      # the monk said
-    (14.40, "room", (0.78, -0.55, 1.28), (0.8, -0.4, 1.28), (0.95, 1.0, 1.2), (0.95, 1.0, 1.2), 35),   # NO
+    (13.30, "room", (0.2, -2.0, 1.35), (0.3, -1.7, 1.3), (0.85, 1.55, 1.22), (0.85, 1.55, 1.22), 35),      # the monk said
+    (14.40, "room", (0.78, -0.4, 1.45), (0.8, -0.25, 1.45), (0.95, 1.55, 1.43), (0.95, 1.55, 1.43), 35),   # NO
     (15.00, "room", (0.32, -0.5, 0.98), (0.33, -0.36, 0.95), (0.25, 0.5, 1.02), (0.25, 0.5, 1.0), 35), # candle, shadow, out
     (17.50, "road", (2.4, -8.4, 0.75), (2.4, -7.1, 0.75), (0, -8.0, 1.0), (0, -6.7, 1.0), 35),         # still asking
     (18.60, "road", (1.3, -6.75, 0.28), (1.3, -6.05, 0.28), (0, -6.45, 0.22), (0, -5.85, 0.22), 35),   # feet
@@ -841,12 +1412,12 @@ SHOTS = [
     (20.80, "door", (-0.2, -1.4, 1.5), (0.0, -1.1, 1.5), (1.25, 0.9, 1.45), (1.25, 0.9, 1.45), 35),    # Yes
     (22.60, "door", (0.3, 0.5, 1.45), (0.25, 0.85, 1.45), (0, 3.25, 1.4), (0, 3.25, 1.42), 35),        # he listens
     (24.90, "door", (0.45, -0.6, 1.55), (0.55, -0.4, 1.55), (1.25, 0.9, 1.5), (1.2, 0.9, 1.5), 35),    # go to such and such a land
-    (26.30, "road", (0.5, 37.0, 1.0), (0.3, 43.0, 2.3), (0, 70, 2.6), (0, 70, 2.6), 22),                           # the good land
+    (26.30, "road", (0.5, 37.0, 0.7), (0.3, 44.0, 4.2), (0, 70, 2.0), (0, 70, 3.2), 22),                           # the good land
     (29.00, "door", (0.7, -0.5, 1.5), (0.75, -0.3, 1.5), (1.25, 0.9, 1.5), (1.25, 0.9, 1.5), 35),      # never go back
     (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
     (34.40, "road", (14, -3, 7), (13, -2, 6.5), (0, -0.5, 0.5), (0, -0.5, 0.5), 35),                   # halfway there
-    (35.50, "road", (2.2, -0.7, 0.8), (2.0, -0.45, 0.75), (0, 0.05, 0.7), (0, 0.1, 0.45), 35),         # death came to him
+    (35.50, "road", (2.2, -1.45, 0.8), (2.0, -1.2, 0.75), (0, -0.7, 0.7), (0, -0.65, 0.45), 35),         # death came to him
     (36.10, "road", (1.2, -3.2, 2.6), (1.0, -2.7, 2.25), (0.1, 0.1, 0.2), (0.1, 0.1, 0.2), 35),        # FREEZE
     (37.24, "road", (2.6, -2.6, 0.9), (2.25, -2.2, 0.85), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),    # angels of mercy
     (39.60, "road", (0.9, -1.35, 0.55), (0.78, -1.15, 0.5), (0.0, 0.1, 0.25), (0.0, 0.1, 0.25), 35),   # his heart
@@ -861,10 +1432,36 @@ SHOTS = [
     (56.95, "road", (0.8, -9.8, 5.8), (0.5, -7.6, 4.6), (0, 2.6, 1.0), (0, 2.2, 0.9), 35),             # what's stopping you (loops to frame 1)
 ]
 END_T = 60.27
-ORBIT = {8.10: 25, 22.60: 12, 26.30: -18, 34.40: 40, 37.24: 22, 41.60: -22, 43.50: 18, 55.60: 30, 56.95: -14}
-HANDHELD = {10.25: 0.012, 11.90: 0.01, 13.30: 0.01, 14.40: 0.016, 15.00: 0.01, 35.50: 0.014}
+ORBIT = {33.30: -70, 0.00: 14, 3.00: -16, 8.10: 45, 22.60: 28, 26.30: -18, 34.40: 40, 36.10: 70, 37.24: 22, 41.60: -22, 43.50: 18,
+         48.40: 20, 55.60: 50, 56.95: -14}
+# per-shot camera language: roll = dutch tilt (deg, start->end), zoom = lens (start->end) with its own easing,
+# ease = how the move itself is paced. 4.50 is a dolly zoom: the camera pushes in while the lens widens.
+FX = {1.60: dict(roll=(-6, 0)),
+      4.50: dict(zoom=(52, 32), ease="in_out"),
+      9.20: dict(roll=(0, -3)),
+      10.25: dict(roll=(4, 2)),
+      11.90: dict(roll=(0, -4), zoom=(35, 44), ease="in_out"),
+      13.30: dict(zoom=(35, 40)),
+      14.40: dict(zoom=(35, 62), zease="expo"),
+      19.60: dict(zoom=(30, 40), ease="in_out"),
+      26.30: dict(ease="in_out"),
+      31.60: dict(roll=(-7, -3)),
+      35.50: dict(zoom=(35, 50), zease="in"),
+      37.24: dict(roll=(0, 5)),
+      41.60: dict(roll=(0, -5)),
+      45.40: dict(zoom=(28, 35), ease="in_out")}
+EASE = {"in_out": smooth, "expo": lambda u: 1.0 if u >= 1 else 1 - 2 ** (-10 * u), "in": lambda u: u ** 3}
+HANDHELD = {10.25: 0.014, 11.90: 0.012, 13.30: 0.012, 14.40: 0.02, 15.00: 0.012, 35.50: 0.018}   # stronger than the default
+SMOOTH = {26.30, 36.10}            # crane and bullet-time: no hand in them
+
+
+def wob(t, seed):
+    """smooth deterministic noise in about -1..1 (the same in every render chunk)"""
+    a, b, c = seed * 1.618, seed * 2.718, seed * 0.577
+    return (math.sin(t * 6.283 + a) + 0.6 * math.sin(t * 13.38 + b) + 0.3 * math.sin(t * 29.5 + c)) / 1.9
 SF = [q(s[0]) for s in SHOTS] + [q(END_T) + 1]
 ORIG = {"road": R, "room": RM, "door": D, "map": MP}
+
 
 
 def shot_at(fr):
@@ -872,11 +1469,13 @@ def shot_at(fr):
     return i
 
 
+CAMPOS = {}
 for fr in range(A0, A1 + 1):
     i = shot_at(max(1, fr))
     t0, st, c0, c1, a0_, a1_, lens = SHOTS[i][:7]
     u = (fr - SF[i]) / max(1, SF[i + 1] - SF[i] - 1)
-    e = 0.3 * smooth(u) + 0.7 * u
+    fx = FX.get(t0, {})
+    e = EASE[fx["ease"]](u) if "ease" in fx else 0.3 * smooth(u) + 0.7 * u
     o = ORIG[st]
     if 36.1 <= t0 < 37.0:                         # FREEZE: slow motion feel, the camera still creeping in
         e = u * 0.7
@@ -887,13 +1486,46 @@ for fr in range(A0, A1 + 1):
         ang = math.radians(orb) * (smooth(u) - 0.5)
         dx, dy = cp[0] - ap[0], cp[1] - ap[1]
         cp = (ap[0] + dx * math.cos(ang) - dy * math.sin(ang), ap[1] + dx * math.sin(ang) + dy * math.cos(ang), cp[2])
-    hh = HANDHELD.get(t0, 0.0)
-    if hh:
-        tt = fr / FPS
-        cp = (cp[0] + hh * (math.sin(tt * 2.3) + 0.5 * math.sin(tt * 5.1)), cp[1], cp[2] + hh * (math.sin(tt * 1.7 + 1) + 0.4 * math.sin(tt * 4.3)))
+    tt, ts = fr / FPS, (fr - SF[i]) / FPS
+    dist = math.dist(cp, ap)
+    v = (Vector(ap) - Vector(cp)).normalized()
+    rgt = v.cross(Vector((0, 0, 1))).normalized()
+    upv = rgt.cross(v)
+    drone = st == "map" or max(c0[2], c1[2]) >= 3.5
+    focus_k, roll_x = 1.0, 0.0
+    if drone or t0 in SMOOTH:
+        # drone: steady glide, a slow float in the air, banking into its turn
+        cp = tuple(Vector(cp) + rgt * 0.025 * wob(tt * 0.18, i + 1) + upv * 0.018 * wob(tt * 0.14, i + 5))
+        roll_x = -0.07 * ORBIT.get(t0, 0.0) + 0.5 * wob(tt * 0.1, i + 9)
+    else:
+        # handheld: sway and breathing, small pan/tilt wander, a touch of roll, the operator settling the frame at the cut
+        hh = HANDHELD.get(t0, 0.009)
+        k = hh / 0.01
+        cp = tuple(Vector(cp) + rgt * hh * wob(tt * 0.7, i + 2) + upv * hh * (0.8 * wob(tt * 0.9, i + 3) + 0.5 * math.sin(tt * 1.6))
+                   + (rgt * wob(tt * 7.0, i + 4) + upv * wob(tt * 8.3, i + 6)) * 0.0012 * k)
+        ang = math.radians(0.3 * k)
+        settle = math.exp(-ts / 0.22) * math.cos(6.283 * ts / 0.55)
+        sx_, sz_ = (1 if i % 2 else -1), (1 if i % 3 else -1)
+        ap = tuple(Vector(ap) + rgt * dist * (ang * wob(tt * 0.5, i + 7) + math.radians(1.1) * settle * sx_)
+                   + upv * dist * (ang * 0.7 * wob(tt * 0.6, i + 8) + math.radians(0.6) * settle * sz_))
+        roll_x = 0.6 * k * wob(tt * 0.4, i + 10)
+        focus_k = 1.0 + 0.12 * math.exp(-ts / 0.18)            # focus pulled in at the start of the shot
     CAM.location, AIM.location = cp, ap
+    CAMPOS[fr] = cp
+    if "zoom" in fx:
+        ze = EASE[fx["zease"]](u) if "zease" in fx else e
+        lens = fx["zoom"][0] + (fx["zoom"][1] - fx["zoom"][0]) * ze
     CAM.data.lens = lens
-    DOF.focus_distance = max(0.3, math.dist(cp, ap) * 0.98)
+    CAM.data.keyframe_insert("lens", frame=L(fr))
+    # dutch tilt: the camera's up direction (the aim's Z axis) turned about the view direction
+    r0, r1 = fx.get("roll", (0.0, 0.0))
+    v = (Vector(ap) - Vector(cp)).normalized()
+    up = Vector((0, 0, 1))
+    up = (up - v * up.dot(v)).normalized()
+    up = Quaternion(v, math.radians(r0 + (r1 - r0) * e + roll_x)) @ up
+    AIM.rotation_quaternion = up.to_track_quat("Z", "Y")
+    AIM.keyframe_insert("rotation_quaternion", frame=L(fr))
+    DOF.focus_distance = max(0.3, dist * 0.98 * focus_k)
     DOF.aperture_fstop = 3.2 if st == "map" else 1.8
     CAM.keyframe_insert("location", frame=L(fr))
     AIM.keyframe_insert("location", frame=L(fr))
@@ -902,40 +1534,41 @@ for fr in range(A0, A1 + 1):
 for fc in kit._fcurves(CAM) + kit._fcurves(AIM) + kit._fcurves(CAM.data):
     for kp in fc.keyframe_points:
         kp.interpolation = "LINEAR"
-kit.shake(CAM, 0.006, 6.0)
 
 # ================================================================ acting (absolute seconds)
 # killer standing on the road (99)
-window(K_STAND.root, [(4.5, 6.55)]); window(K_STAND.shadow, [(4.5, 6.55)])
+K_STAND.window([(4.5, 6.55)])
 K_STAND.breathe(4.5, 6.6)
-K_STAND.arm(0, [(4.5, 4), (6.5, 4)]); K_STAND.arm(1, [(4.5, 4), (6.5, 4)])
+K_STAND.arm(0, [(4.5, 3), (6.5, 3)]); K_STAND.arm(1, [(4.5, 7), (6.5, 6)])
 K_STAND.head_keys([(4.5, 0, 0, 0), (5.6, 0, -0.012, -4), (6.5, 0, -0.012, -4)])
 # the walker: three walks, then the fall
-window(K_WALK.root, [(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)]); window(K_WALK.shadow, [(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)])
+K_WALK.window([(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)])
+K_WALK.force = [(35.5, 36.2, "side")]
 K_WALK.walk(6.55, 9.2, (0, -7.8, 0), (0, -4.4, 0))
 K_WALK.walk(17.5, 19.6, (0, -8.0, 0), (0, -5.6, 0))
-K_WALK.walk(33.3, 35.55, (0, -3.0, 0), (0, -0.05, 0))
+K_WALK.walk(33.3, 35.55, (0, -3.0, 0), (0, -0.8, 0))           # he falls where the fallen man lies
 for fr in run(35.55, 36.1):                       # death came to him: he sinks and falls forward (no violence, no wound)
     u = smooth((T(fr) - 35.6) / 0.42)
-    K_WALK.inner.rotation_euler = (0, math.radians(84 * u), 0)
-    K_WALK.inner.location = (0, 0, -0.06 * u)
-    K_WALK.inner.keyframe_insert("rotation_euler", frame=L(fr))
-    K_WALK.inner.keyframe_insert("location", frame=L(fr))
-    K_WALK.near_arm.rotation_euler = (0, math.radians(-60 * u), 0)
-    K_WALK.near_arm.keyframe_insert("rotation_euler", frame=L(fr))
+    for r_ in K_WALK.v.values():
+        r_.inner.rotation_euler = (0, math.radians(88 * u), 0)
+        r_.inner.location = (0, 0, 0.2 * u)
+        r_.inner.keyframe_insert("rotation_euler", frame=L(fr))
+        r_.inner.keyframe_insert("location", frame=L(fr))
+    K_WALK.v["side"].near_arm.rotation_euler = (0, math.radians(-60 * u), 0)
+    K_WALK.v["side"].near_arm.keyframe_insert("rotation_euler", frame=L(fr))
 K_WALK.stand_feet(q(35.6))
 # the fallen man: at the start, and from the moment he falls to the end
-window(K_LIE, [(0, 4.5), (36.1, END_T)])
-WIN[bpy.data.objects[K_LIE["shadow"]]] = [(0, 4.5), (36.1, END_T)]
+K_LIE.window([(0, 4.5), (36.1, END_T)])
 
 # the monk's hut: the killer asks, the monk answers
 K_ROOM.breathe(10.2, 15.1)
 K_ROOM.talk(10.30, 13.30, gain=1.2)
-K_ROOM.arm(0, [(10.25, 6), (11.9, 6), (12.45, 38), (13.3, 34)]); K_ROOM.arm(1, [(10.25, 6), (11.9, 6), (12.5, 44), (13.3, 40)])
+K_ROOM.elbow(0, [(10.25, -5), (11.9, -5), (12.45, 50), (13.3, 46)]); K_ROOM.elbow(1, [(10.25, -5), (11.9, -5), (12.5, 52), (13.3, 48)])
+K_ROOM.arm(0, [(10.25, 4), (11.9, 4), (12.45, 12), (13.3, 10)]); K_ROOM.arm(1, [(10.25, 4), (11.9, 4), (12.5, 14), (13.3, 12)])
 K_ROOM.head_keys([(10.25, 0, 0, 0), (12.4, 0, 0.01, 4), (13.3, 0, 0.01, 4)])
 MONK_R.breathe(10.2, 15.1)
 MONK_R.talk(14.45, 14.95, gain=1.4)
-MONK_R.arm(0, [(10.25, 18), (15, 18)]); MONK_R.arm(1, [(10.25, 18), (15, 18)])
+MONK_R.arm(0, [(10.25, 4), (15, 4)]); MONK_R.arm(1, [(10.25, 4), (15, 4)])
 MONK_R.head_keys([(13.3, 0, 0, 0), (14.42, 0, 0, 0), (14.55, -0.025, 0, 0), (14.68, 0.025, 0, 0), (14.81, -0.02, 0, 0), (14.95, 0, 0, 0)])
 window(BLACK, [(15.95, 17.5)])
 kit.key(WALL_SHADOW, "location", [(L(q(15.0)), (X2 - 3.0, 1.9, 1.5)), (L(q(15.6)), (X2 + 0.2, 1.9, 1.5))], ease="in_out")
@@ -955,8 +1588,10 @@ K_DOOR.head_keys([(19.6, 0, 0, 0), (22.6, 0, 0, 0), (23.6, 0, -0.012, 5), (24.9,
 SCH.breathe(19.5, 33.4)
 SCH.talk(20.82, 33.30, gain=1.2)
 SCH.head_keys([(20.8, 0, 0, 0), (20.95, 0, -0.025, 0), (21.2, 0, 0, 0), (33.3, 0, 0, 0)])                 # "Yes": a nod
-SCH.arm(1, [(20.8, 14), (24.9, 14), (25.3, 82), (26.3, 80), (28.8, 22), (29.2, 22), (29.7, 62), (31.1, 58), (31.6, 16), (33.3, 16)])
-SCH.arm(0, [(20.8, 12), (21.6, 12), (22.2, 34), (24.6, 30), (24.9, 12), (33.3, 12)])
+SCH.arm(1, [(20.8, 4), (24.9, 4), (25.3, 22), (26.3, 22), (28.8, 6), (29.2, 6), (29.7, 20), (31.1, 20), (31.6, 4), (33.3, 4)])
+SCH.elbow(1, [(20.8, -5), (24.9, -5), (25.3, 62), (26.3, 60), (28.8, -5), (29.2, -5), (29.7, 58), (31.1, 56), (31.6, -5)])
+SCH.elbow(0, [(20.8, -5), (21.6, -5), (22.2, 50), (24.6, 46), (24.9, -5)])
+SCH.arm(0, [(20.8, 4), (21.6, 4), (22.2, 14), (24.6, 12), (24.9, 4), (33.3, 4)])
 
 # the angels: fade in after his death, the dispute, the angel in the form of a man, mercy takes him, loop
 lights = [o for g in G_OBJS.values() for (o1, o2, _, _) in g for o in (o1, o2)]
@@ -995,6 +1630,91 @@ kit.key(MSG, "location", [(L(q(45.4)), (0, 2.6, 5.5)), (L(q(47.2)), (0, 2.6, 0.0
 kit.key(MSG_HALO, "location", [(L(q(45.4)), (0, 2.65, 7.0)), (L(q(47.2)), (0, 2.65, 1.6))], ease="out")
 kit.key(GAP, "scale", [(L(q(53.7)), (0.001, 0.001, 1)), (L(q(54.0)), (1, 1, 1))], ease="out")
 window(GAP, [(53.7, END_T)])
+
+# ================================================================ views: each man shows the drawing that matches the camera's angle to him
+def runs(seq):
+    """{frame: key} -> {key: [(t0, t1)]} in seconds such that q(t) gives back the frames"""
+    out, cur, f0 = {}, None, None
+    for fr in sorted(seq) + [None]:
+        k = seq.get(fr) if fr is not None else None
+        if fr is not None and k == cur and fr == prev + 1:
+            prev = fr
+            continue
+        if cur is not None:
+            out.setdefault(cur, []).append(((f0 - 1) / FPS, prev / FPS))
+        cur, f0, prev = k, fr, fr
+    return out
+
+
+def own_wins(base, extra):
+    if base is None:
+        return extra
+    return [(max(a0, b0), min(a1, b1)) for a0, a1 in base for b0, b1 in extra if max(a0, b0) < min(a1, b1)]
+
+
+VIEW_LOG = {}
+for P_ in Person.ALL:
+    fx_, fy_ = math.cos(P_.yaw), math.sin(P_.yaw)
+    seq, mir, cur = {}, {}, None
+    for fr in range(A0, A1 + 1):
+        if fr not in CAMPOS:
+            continue
+        px_, py_, _ = P_.pos(fr)
+        cx_, cy_ = CAMPOS[fr][0] - px_, CAMPOS[fr][1] - py_
+        d_ = math.hypot(cx_, cy_) or 1e-6
+        c_ = (cx_ * fx_ + cy_ * fy_) / d_                 # 1: the camera is in front of him, -1: behind
+        h_ = 0.08 if cur else 0.0                          # a little hysteresis: no flicker on the threshold
+        if cur == "front":
+            v_ = "front" if c_ > 0.5 - h_ else ("back" if c_ < -0.5 else "side")
+        elif cur == "back":
+            v_ = "back" if c_ < -0.5 + h_ else ("front" if c_ > 0.5 else "side")
+        elif cur == "side":
+            v_ = "front" if c_ > 0.5 + h_ else ("back" if c_ < -0.5 - h_ else "side")
+        else:
+            v_ = "front" if c_ > 0.5 else ("back" if c_ < -0.5 else "side")
+        for t0_, t1_, k_ in P_.force:
+            if t0_ <= T(fr) <= t1_:
+                v_ = k_
+        cur = v_
+        seq[fr] = v_
+        mir[fr] = 1 if fx_ * (-cy_) + fy_ * cx_ > 0 else -1   # side view: he faces screen right or left
+    wv = runs(seq)
+    VIEW_LOG[P_.name] = {k: [(round(a0, 2), round(a1, 2)) for a0, a1 in w] for k, w in wv.items()}
+    for k, r in P_.v.items():
+        w = own_wins(P_.wins, wv.get(k, []))
+        for o in tree(r.root) + [r.shadow]:
+            WIN[o] = w
+    inn = P_.v["side"].inner
+    for fr, m_ in mir.items():
+        inn.scale.x = m_
+        inn.keyframe_insert("scale", index=0, frame=L(fr))
+    for fc in kit._fcurves(inn):
+        if fc.data_path == "scale" and fc.array_index == 0:
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+lseq = {}
+for fr in range(A0, A1 + 1):
+    if fr not in CAMPOS:
+        continue
+    cx_, cy_, cz_ = (CAMPOS[fr][i_] - K_LIE.loc[i_] for i_ in range(3))
+    hz_ = math.hypot(cx_, cy_) or 1e-6
+    elev_ = math.degrees(math.atan2(cz_, hz_))
+    lseq[fr] = "top" if elev_ >= 28 or abs(cx_) / hz_ < 0.4 else ("px" if cx_ > 0 else "nx")
+for i_ in range(len(SHOTS)):                      # he lies still: one drawing for a whole shot (the one at its middle)
+    fs_ = [f for f in range(SF[i_], SF[i_ + 1]) if f in lseq]
+    if fs_:
+        k_ = lseq[fs_[len(fs_) // 2]]
+        for f in fs_:
+            lseq[f] = k_
+lw = runs(lseq)
+VIEW_LOG["Fallen"] = {k: [(round(a0, 2), round(a1, 2)) for a0, a1 in w] for k, w in lw.items()}
+for k, r in K_LIE.v.items():
+    for o in tree(r):
+        WIN[o] = own_wins(K_LIE.wins, lw.get(k, []))
+WIN[K_LIE.shadow] = K_LIE.wins
+if START == 1:
+    json.dump(VIEW_LOG, open(os.path.join(os.path.dirname(TEX_DIR), "views-log.json"), "w"), indent=1)
 
 # ================================================================ visibility: an object shows only in its set's shots (and its own windows)
 set_wins = {k: [] for k in SETS}
