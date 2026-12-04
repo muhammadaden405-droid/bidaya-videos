@@ -1,0 +1,58 @@
+name: Render Blender shot in chunks
+# Runs when a blender/** branch is pushed. Each job renders one slice of the shot through the Blender Kit runner
+# (EEVEE, 1 sample) and publishes its MP4 to a render/<shot>-<run>-c<i> branch, like render-chunks.yml.
+on:
+  push:
+    branches: ["blender/**"]
+    paths: ["blender/**", ".github/workflows/render-blender.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: blender-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SHOT: s1-full
+  TOTAL: "1808"
+  CHUNKS: "12"
+  BL_DIR: blender-5.3.0-linux-x64
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/blender-dl
+          key: ${{ env.BL_DIR }}
+      - name: Install Blender 5.3, FFmpeg and the EGL libraries EEVEE needs
+        run: |
+          mkdir -p ~/blender-dl
+          [ -f ~/blender-dl/b.tar.xz ] || curl -sSL -o ~/blender-dl/b.tar.xz "https://download.blender.org/release/Blender5.3/${BL_DIR}.tar.xz"
+          sudo tar -xf ~/blender-dl/b.tar.xz -C /opt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libxkbcommon0 libsm6 libxi6 libxxf86vm1 libxfixes3 libxrender1 >/dev/null
+          /opt/${BL_DIR}/blender --version | head -1
+      - name: Render chunk ${{ matrix.i }}
+        working-directory: blender/kit
+        run: |
+          I=${{ matrix.i }}
+          A=$(( TOTAL * I / CHUNKS + 1 )); B=$(( TOTAL * (I + 1) / CHUNKS ))
+          echo "absolute frames $A-$B"
+          python3 .claude/skills/blender-shots/scripts/render_blender.py shots/$SHOT/$SHOT.py \
+            --out out/chunk.mp4 --size 1080x1920 --frames $(( B - A + 1 )) --threads 4 \
+            --arg start=$A --arg env=shots/$SHOT/env.json | tee render.log
+          tail -1 render.log | grep -q '"ok": true'
+      - name: Publish chunk to a branch
+        run: |
+          BR="render/${SHOT}-${{ github.run_id }}-c${{ matrix.i }}"
+          mkdir pub && cp blender/kit/out/chunk.mp4 pub/ && cd pub
+          git init -q -b "$BR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Render chunk ${{ matrix.i }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/$BR"
