@@ -327,6 +327,35 @@ def piece(name, pts, depth, mat, parent, rim=0.0):
     return ob
 
 
+def curve(pts, n=5):
+    """closed Catmull-Rom curve through the points: smooth, flowing outlines instead of hard corners"""
+    out, m = [], len(pts)
+    for i in range(m):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % m], pts[(i + 2) % m]
+        for k in range(n):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in (0, 1)))
+    return out
+
+
+def mirror_half(half):
+    """right half from the top centre down to the bottom centre -> the whole symmetric outline"""
+    return half + [(-x, z) for x, z in reversed(half[1:-1])]
+
+
+ROBE_FRONT = curve(mirror_half([(0.0, 1.475), (0.07, 1.47), (0.15, 1.44), (0.222, 1.40), (0.256, 1.33), (0.262, 1.22), (0.249, 1.02),
+                                (0.238, 0.86), (0.25, 0.6), (0.282, 0.3), (0.302, 0.1), (0.288, 0.045), (0.15, 0.032), (0.0, 0.03)]))
+ROBE_SIDE = curve([(0.07, 1.47), (0.15, 1.40), (0.18, 1.25), (0.172, 1.0), (0.178, 0.75), (0.21, 0.35), (0.25, 0.09), (0.225, 0.04),
+                   (0.0, 0.034), (-0.24, 0.04), (-0.272, 0.08), (-0.232, 0.4), (-0.2, 0.8), (-0.19, 1.1), (-0.168, 1.33), (-0.1, 1.45), (-0.02, 1.48)])
+SLEEVE_R = curve([(-0.062, -0.04), (-0.048, 0.04), (0.0, 0.074), (0.054, 0.046), (0.076, -0.03), (0.086, -0.2), (0.1, -0.38), (0.11, -0.478),
+                  (0.06, -0.505), (-0.02, -0.514), (-0.07, -0.49), (-0.066, -0.3), (-0.062, -0.15)])
+SLEEVE_L = [(-x, z) for x, z in SLEEVE_R]
+SLEEVE_SIDE = curve([(-0.07, 0.0), (-0.04, 0.062), (0.03, 0.07), (0.07, 0.01), (0.076, -0.25), (0.092, -0.465), (0.05, -0.51),
+                     (-0.04, -0.515), (-0.086, -0.48), (-0.076, -0.25)])
+
+
 def pivot(name, loc, parent):
     e = kit.empty(loc, name)
     kit.parent(e, parent)
@@ -349,17 +378,17 @@ class Rig:
         if view == "front":
             self.feet = [piece(name + "FootL", ell(-0.1, 0.035, 0.075, 0.035), 0.02, sandal, P),
                          piece(name + "FootR", ell(0.1, 0.035, 0.075, 0.035), 0.02, sandal, P)]
-            piece(name + "Robe", [(-0.24, 1.36), (-0.26, 1.18), (-0.27, 0.6), (-0.31, 0.06), (0.31, 0.06), (0.27, 0.6), (0.26, 1.18),
-                                  (0.24, 1.36), (0.12, 1.43), (-0.12, 1.43)], 0.0, robe, P, rim=0.014)
-            piece(name + "Fold", [(0.03, 1.3), (0.1, 1.3), (0.16, 0.08), (0.05, 0.08)], -0.003, robe_d, P)
-            piece(name + "Belt", [(-0.27, 0.80), (0.27, 0.80), (0.27, 0.87), (-0.27, 0.87)], -0.004, belt, P)
-            piece(name + "Neck", [(-0.05, 1.36), (0.06, 1.36), (0.06, 1.47), (-0.05, 1.47)], -0.002, skin_d, P)
+            piece(name + "Robe", ROBE_FRONT, 0.0, robe, P, rim=0.01)
+            piece(name + "Fold", curve([(0.04, 1.28), (0.075, 1.28), (0.1, 0.7), (0.14, 0.06), (0.06, 0.06), (0.055, 0.7)], 4), -0.003, robe_d, P)
+            piece(name + "Belt", curve([(-0.243, 0.80), (0.0, 0.79), (0.243, 0.80), (0.243, 0.872), (0.0, 0.862), (-0.243, 0.872)], 3), -0.004, belt, P)
+            piece(name + "Neck", curve([(-0.045, 1.41), (0.055, 1.41), (0.05, 1.5), (-0.04, 1.5)], 3), -0.002, skin_d, P)
             self.arms = []
             for side in (-1, 1):
-                pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.245 * side, -0.03, 1.33), P)
-                piece(name + "Sleeve", [(-0.065, 0.03), (0.065, 0.03), (0.08 * side + 0.0, -0.48), (-0.06 * side, -0.5)] if side > 0 else
-                      [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.08, -0.48)], 0.0, robe, pv)
-                piece(name + "Hand", ell(0.0, -0.545, 0.055, 0.06), -0.002, skin, pv)
+                pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.205 * side, -0.03, 1.335), P)
+                piece(name + "Sleeve", SLEEVE_R if side > 0 else SLEEVE_L, 0.0, robe, pv)
+                piece(name + "Crease", curve([(0.0, -0.13), (0.014 * side, -0.13), (0.045 * side, -0.47), (0.026 * side, -0.47)], 3), -0.001, robe_d, pv)
+                piece(name + "Hand", curve([(-0.035, -0.47), (0.035, -0.47), (0.042, -0.53), (0.02, -0.585), (-0.02, -0.585), (-0.04, -0.53)], 3),
+                      0.002, skin, pv)
                 self.arms.append(pv)
             self.head = pivot(name + "Head", (0, -0.01, 1.6), P)
             H = self.head
@@ -394,16 +423,16 @@ class Rig:
             self.feet = [piece(name + "FootFar", ell(0, 0.035, 0.085, 0.035), 0.03, flat("#2E2018"), P),
                          None]
             self.far_arm = pivot(name + "ArmFar", (0.0, 0.02, 1.32), P)
-            piece(name + "SleeveFar", [(-0.06, 0.03), (0.06, 0.03), (0.05, -0.5), (-0.05, -0.5)], 0.0, robe_d, self.far_arm)
-            piece(name + "HandFar", ell(0.0, -0.54, 0.05, 0.055), -0.001, skin_d, self.far_arm)
-            piece(name + "Robe", [(-0.15, 1.40), (-0.19, 1.12), (-0.23, 0.6), (-0.27, 0.06), (0.23, 0.06), (0.19, 0.6), (0.17, 1.12),
-                                  (0.13, 1.40), (0.0, 1.45)], 0.0, robe, P, rim=0.014)
-            piece(name + "Belt", [(-0.22, 0.80), (0.20, 0.80), (0.20, 0.87), (-0.22, 0.87)], -0.004, belt, P)
+            piece(name + "SleeveFar", SLEEVE_SIDE, 0.0, robe_d, self.far_arm)
+            piece(name + "HandFar", ell(0.005, -0.535, 0.038, 0.05), 0.001, skin_d, self.far_arm)
+            piece(name + "Robe", ROBE_SIDE, 0.0, robe, P, rim=0.01)
+            piece(name + "Belt", [(-0.199, 0.80), (0.175, 0.80), (0.175, 0.872), (-0.197, 0.872)], -0.004, belt, P)
             piece(name + "Neck", [(-0.03, 1.38), (0.06, 1.38), (0.07, 1.48), (-0.03, 1.48)], -0.002, skin_d, P)
             self.feet[1] = piece(name + "FootNear", ell(0, 0.035, 0.085, 0.035), -0.03, sandal, P)
             self.near_arm = pivot(name + "ArmNear", (0.0, -0.04, 1.32), P)
-            piece(name + "Sleeve", [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.06, -0.5)], 0.0, robe, self.near_arm)
-            piece(name + "Hand", ell(0.0, -0.545, 0.055, 0.06), -0.002, skin, self.near_arm)
+            piece(name + "Sleeve", SLEEVE_SIDE, 0.0, robe, self.near_arm)
+            piece(name + "Crease", curve([(0.0, -0.12), (0.014, -0.12), (0.04, -0.47), (0.022, -0.47)], 3), -0.001, robe_d, self.near_arm)
+            piece(name + "Hand", ell(0.005, -0.535, 0.04, 0.052), 0.002, skin, self.near_arm)
             self.head = pivot(name + "Head", (0.02, -0.01, 1.61), P)
             H = self.head
             piece(name + "TurbanBack", ell(-0.03, 0.0, 0.135, 0.15), 0.004, wrap, H)
@@ -690,6 +719,13 @@ for i in range(16):
     x = X2 - 4 + i * 0.5
     wall_poly(f"Plank{i}", [(0.012, 0), (0.488, 0), (0.488, 3.4), (0.012, 3.4)], 0, tex_mat("#5A3A22" if i % 2 else "#4E321D", var=0.12, scale=3.0, grime=0.3, grain=0.22, ripple_scale=1.6), loc=(x, 2.0, 0))
     wall_poly(f"PlankGap{i}", [(0, 0), (0.5, 0), (0.5, 3.4), (0, 3.4)], 0.01, flat("#1E120A"), loc=(x, 2.0, 0))
+ground_poly("RoomCeiling", [(X2 - 6, -5), (X2 + 6, -5), (X2 + 6, 2.05), (X2 - 6, 2.05)], 3.3, tex_mat("#2A1A10", var=0.12, scale=2.0, grime=0.0, grain=0.2, ripple_scale=1.2))
+for i in range(6):
+    yb = -4.0 + i * 1.2
+    box(f"RoomBeam{i}", X2 - 6, yb, 3.12, X2 + 6, yb + 0.18, 3.3, "#3A2616", var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
+for sx in (-4.0, 4.0):
+    wall_poly(f"RoomSide{sx}", [(-5, 0), (2, 0), (2, 3.4), (-5, 3.4)], 0, tex_mat("#43291A", var=0.12, scale=3.0, grime=0.3, grain=0.2, ripple_scale=1.6),
+              loc=(X2 + sx, 0, 0)).rotation_euler = (0, 0, math.radians(90))
 ground_poly("RoomFloor", [(X2 - 6, -4), (X2 + 6, -4), (X2 + 6, 2), (X2 - 6, 2)], 0, tex_mat("#3A2618", var=0.12, scale=2.0, grime=0.0, grain=0.2, ripple_scale=1.2))
 wall_poly("Window", [(-0.32, 0), (0.32, 0), (0.32, 0.7), (-0.32, 0.7)], -0.01, flat("#F4D7A0", strength=1.4), loc=(X2 + 1.9, 2.0, 1.9))
 for bx in (-0.11, 0.11):
