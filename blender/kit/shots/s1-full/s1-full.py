@@ -1892,6 +1892,146 @@ WIN[K_LIE.shadow] = K_LIE.wins
 if START == 1:
     json.dump(VIEW_LOG, open(os.path.join(os.path.dirname(TEX_DIR), "views-log.json"), "w"), indent=1)
 
+# ================================================================ light: every surface here glows its own colour (no lamps: lamps and shadows
+# flicker at one render sample). This pass multiplies each surface by a light field in world space: the ambient light of its place
+# plus soft pools from the real light sources in the story (the candle, the window, the doorway, the angels, the messenger), so near a
+# light is bright and warm and away from it falls into shade. Steady every frame, still flat 2D, no cel shadows.
+LF = bpy.data.node_groups.new("LightField", "ShaderNodeTree")
+LF.interface.new_socket("Color", in_out="OUTPUT", socket_type="NodeSocketColor")
+_ln = LF.nodes
+_go = _ln.new("NodeGroupOutput")
+_geo = _ln.new("ShaderNodeNewGeometry")
+_xyz = _ln.new("ShaderNodeSeparateXYZ")
+LF.links.new(_geo.outputs["Position"], _xyz.inputs[0])
+
+
+def _m(op, a_, b_=None, clamp=False):
+    n = _ln.new("ShaderNodeMath")
+    n.operation, n.use_clamp = op, clamp
+    for k_, v_ in enumerate((a_, b_)):
+        if v_ is None:
+            continue
+        if isinstance(v_, (int, float)):
+            n.inputs[k_].default_value = v_
+        else:
+            LF.links.new(v_, n.inputs[k_])
+    return n.outputs[0]
+
+
+def _v(op, a_, b_=None, scale=None):
+    n = _ln.new("ShaderNodeVectorMath")
+    n.operation = op
+    for k_, v_ in enumerate((a_, b_)):
+        if v_ is None:
+            continue
+        if isinstance(v_, tuple):
+            n.inputs[k_].default_value = v_
+        else:
+            LF.links.new(v_, n.inputs[k_])
+    if scale is not None:
+        if isinstance(scale, (int, float)):
+            n.inputs["Scale"].default_value = scale
+        else:
+            LF.links.new(scale, n.inputs["Scale"])
+    return n.outputs[0]
+
+
+def _val(name, v):
+    n = _ln.new("ShaderNodeValue")
+    n.name = name
+    n.outputs[0].default_value = v
+    return n
+
+
+def _col(hx, k=1.0):
+    c = kit.rgb(hx)
+    return (c[0] * k, c[1] * k, c[2] * k)
+
+
+X_, Y_ = _xyz.outputs["X"], _xyz.outputs["Y"]
+g1, g2, g3 = _m("GREATER_THAN", X_, 150.0), _m("GREATER_THAN", X_, 450.0), _m("GREATER_THAN", X_, 750.0)
+in_road, in_room = _m("SUBTRACT", 1.0, g1), _m("SUBTRACT", g1, g2)
+in_door, in_map = _m("SUBTRACT", g2, g3), g3
+ROAD_AMB = _val("RoadAmb", 1.0)
+evil = _m("MULTIPLY", _m("DIVIDE", _m("SUBTRACT", _m("MULTIPLY", Y_, -1.0), 22.0), 10.0, clamp=True), in_road)     # toward the land of evil
+road = _v("SCALE", _v("ADD", _v("SCALE", (1.0, 1.0, 1.0), None, _m("SUBTRACT", 1.0, evil)), _v("SCALE", _col("#8E7C86"), None, evil)), None,
+          ROAD_AMB.outputs[0])
+street = _m("GREATER_THAN", Y_, 3.05)                                                                               # the scholar's street is in the sun
+door = _v("ADD", _v("SCALE", _col("#A99A8C"), None, _m("SUBTRACT", 1.0, street)), _v("SCALE", (1.0, 1.0, 1.0), None, street))
+amb = _v("ADD", _v("ADD", _v("SCALE", road, None, in_road), _v("SCALE", _col("#6E5A4A"), None, in_room)),
+         _v("ADD", _v("SCALE", door, None, in_door), _v("SCALE", (1.0, 1.0, 1.0), None, in_map)))
+LIGHT_V = {"RoadAmb": ROAD_AMB}
+
+
+def light(name, pos, hx, radius, strength):
+    d = _v("DISTANCE", _geo.outputs["Position"], pos)
+    fall = _m("DIVIDE", 1.0, _m("ADD", 1.0, _m("POWER", _m("DIVIDE", d.node.outputs["Value"], radius), 2.0)))   # soft inverse-square pool
+    LIGHT_V[name] = _val(name, strength)
+    return _v("SCALE", _col(hx), None, _m("MULTIPLY", fall, LIGHT_V[name].outputs[0]))
+
+
+acc = amb
+for nm_, pos_, hx_, r_, st_ in (("Candle", (X2 + 0.25, 0.52, 1.12), "#FFB060", 1.15, 1.9),
+                                ("Window", (X2 + 1.9, 1.9, 2.25), "#FFD49A", 1.3, 0.55),
+                                ("Doorway", (X3, 3.4, 1.5), "#FFE9C8", 1.6, 0.75),
+                                ("Mercy", (-2.1, 0.9, 0.9), "#FFC96A", 2.3, 0.0),
+                                ("Other", (2.1, 0.9, 0.9), "#7FA4FF", 2.3, 0.0),
+                                ("Messenger", (0.0, 1.6, 1.3), "#FFF6E6", 3.0, 0.0)):
+    acc = _v("ADD", acc, light(nm_, pos_, hx_, r_, st_))
+LF.links.new(acc, _go.inputs[0])
+
+
+def lkey(name, keys, interp=None):
+    nd = LIGHT_V[name]
+    for t_, v_ in keys:
+        nd.outputs[0].default_value = v_
+        nd.outputs[0].keyframe_insert("default_value", frame=L(q(t_)))
+
+
+# the candle follows its flame (and goes out with it); the angels' light follows their columns, only while they are there
+lkey("Candle", [(T(fr), 1.9 * (1.0 if T(fr) < 15.62 else max(0.0, 1 - (T(fr) - 15.62) / 0.2)) * (0.92 + 0.08 * math.sin(T(fr) * 19)))
+                for fr in run(9.0, 17.6, 2)])
+lkey("Window", [(15.6, 0.55), (15.8, 0.0)])
+for gname, lname, keys in (("mercy", "Mercy", [(0, 0.8), (0.5, 1.25), (1.2, 0.85), (2.0, 1.4), (2.7, 0.8), (3.6, 1.2), (4.4, 1.3), (4.48, 1.3), (4.5, 0.0),
+                                                (36.6, 0.0), (37.3, 0.9), (37.8, 1.5), (40.9, 1.6), (41.6, 0.7), (45.3, 0.8), (55.6, 1.0), (56.3, 2.2),
+                                                (56.9, 2.4), (56.95, 0.8), (57.6, 1.2), (60.27, 0.8)]),
+                           ("other", "Other", [(0, 0.8), (0.9, 1.2), (1.6, 0.8), (2.6, 1.4), (3.3, 0.85), (3.9, 1.25), (4.4, 1.3), (4.48, 1.3), (4.5, 0.0),
+                                               (36.6, 0.0), (37.3, 0.9), (37.8, 0.7), (41.6, 0.8), (42.1, 1.5), (45.3, 1.6), (45.6, 0.8), (55.6, 0.8),
+                                               (56.2, 0.15), (56.9, 0.1), (56.95, 0.8), (57.6, 1.25), (60.27, 0.8)])):
+    lkey(lname, [(t_, 1.15 * k_) for t_, k_ in keys])
+lkey("Messenger", [(45.35, 0.0), (45.4, 0.0), (46.3, 2.0), (48.35, 1.7), (48.4, 0.0)])
+# the road dims a little when the angels are there, so their light reads (same at the end and the start: the loop)
+lkey("RoadAmb", [(0.0, 0.8), (4.45, 0.8), (4.5, 1.0), (36.05, 1.0), (36.6, 0.8), (48.4, 0.8), (55.6, 0.8), (END_T, 0.8)])
+for fc_ in (LF.animation_data.action.fcurves if LF.animation_data and LF.animation_data.action and hasattr(LF.animation_data.action, "fcurves") else []):
+    for kp_ in fc_.keyframe_points:
+        kp_.interpolation = "LINEAR"
+
+_lit = 0
+for mat_ in bpy.data.materials:
+    if not mat_.node_tree or mat_.name in BLENDED_MATS or "Sky" in mat_.name or mat_ == M_RIM:
+        continue
+    nt_ = mat_.node_tree
+    for em_ in [n for n in nt_.nodes if n.bl_idname == "ShaderNodeEmission"]:
+        st_ = em_.inputs["Strength"]
+        if not st_.is_linked and st_.default_value > 1.25:            # the light sources themselves (window panes, flame) stay as they are
+            continue
+        ci_ = em_.inputs["Color"]
+        mx_ = nt_.nodes.new("ShaderNodeMix")
+        mx_.data_type, mx_.blend_type = "RGBA", "MULTIPLY"
+        mx_.inputs[0].default_value = 1.0
+        if ci_.is_linked:
+            src_ = ci_.links[0].from_socket
+            nt_.links.remove(ci_.links[0])
+            nt_.links.new(src_, mx_.inputs[6])
+        else:
+            mx_.inputs[6].default_value = ci_.default_value
+        gn_ = nt_.nodes.new("ShaderNodeGroup")
+        gn_.node_tree = LF
+        nt_.links.new(gn_.outputs[0], mx_.inputs[7])
+        nt_.links.new(mx_.outputs[2], ci_)
+        _lit += 1
+print("KIT lit surfaces", _lit)
+
 # ================================================================ see-through cards (glows, dust, light shafts, mounds, soft shadows) cast no
 # shadows: with one render sample their shadows came out different every frame and flickered on walls and ceilings
 for ob_ in bpy.data.objects:
