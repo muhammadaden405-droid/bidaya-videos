@@ -147,6 +147,104 @@ def vgrad_mat(name, c0, c1, p1=0.6):
     return mat
 
 
+def _hexf(col, f):
+    c = col.lstrip("#")
+    return "#" + "".join(f"{max(0, min(255, int(int(c[i:i + 2], 16) * f))):02X}" for i in (0, 2, 4))
+
+
+_tex = {}
+
+
+def tex_mat(col, var=0.10, scale=2.5, grime=0.22, ripple=0.0, ripple_scale=1.0, brick=None, grain=0.0):
+    """flat emission colour with texture: plaster/sand noise, darker base (grime), sand ripples, bricks or wood grain"""
+    k = (col, var, scale, grime, ripple, ripple_scale, brick, grain)
+    if k in _tex:
+        return _tex[k]
+    mat, nt = _new("Tex")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = scale, 8.0
+    nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    v = _math(nt, "ADD", _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", nz.outputs["Fac"], 0.5), 2 * var), 1.0)
+    if grime:
+        sp = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Generated"], sp.inputs[0])
+        g = _math(nt, "SUBTRACT", 1.0, _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", 1.0, _math(nt, "MULTIPLY", sp.outputs["Z"], 3.0, clamp=True)), grime))
+        v = _math(nt, "MULTIPLY", v, g)
+    if ripple or grain:
+        wv = nt.nodes.new("ShaderNodeTexWave")
+        wv.inputs["Scale"].default_value = ripple_scale
+        wv.inputs["Distortion"].default_value = 7.0 if ripple else 3.0
+        wv.inputs["Detail"].default_value = 3.0
+        if grain:
+            wv.bands_direction = "Z"
+        nt.links.new(tc.outputs["Object"], wv.inputs["Vector"])
+        v = _math(nt, "MULTIPLY", v, _math(nt, "ADD", 1.0, _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", wv.outputs["Fac"], 0.5), 2 * (ripple or grain))))
+    em, out = nt.nodes.new("ShaderNodeEmission"), nt.nodes.new("ShaderNodeOutputMaterial")
+    if brick:
+        bk = nt.nodes.new("ShaderNodeTexBrick")
+        bk.inputs["Color1"].default_value, bk.inputs["Color2"].default_value = kit.rgb(col), kit.rgb(_hexf(col, 0.88))
+        bk.inputs["Mortar"].default_value = kit.rgb(brick[0])
+        bk.inputs["Scale"].default_value, bk.inputs["Mortar Size"].default_value = brick[1], 0.015
+        nt.links.new(tc.outputs["Object"], bk.inputs["Vector"])
+        nt.links.new(bk.outputs["Color"], em.inputs["Color"])
+    else:
+        em.inputs["Color"].default_value = kit.rgb(col)
+    nt.links.new(v, em.inputs["Strength"])
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    _tex[k] = mat
+    return mat
+
+
+def box(name, x0, y0, z0, x1, y1, z1, col, shade=(1.0, 1.12, 0.8, 1.22, 0.9), **tk):
+    """a box whose faces are shaded by hand (front -Y, +X side, -X side, top, back): flat colour that still reads as 3D"""
+    v = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    faces = [(0, 1, 5, 4), (1, 2, 6, 5), (3, 0, 4, 7), (4, 5, 6, 7), (2, 3, 7, 6)]
+    ob = sb.mesh_obj(name, v, faces)
+    for f in shade:
+        ob.data.materials.append(tex_mat(_hexf(col, f), **tk))
+    for i, poly in enumerate(ob.data.polygons):
+        poly.material_index = i
+    return ob
+
+
+AO_M = None
+
+
+def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=False, vigas=True, shade=(1.0, 1.12, 0.8, 1.22, 0.9), ao=True):
+    """a flat-roofed mud-brick house: plaster box, parapet, beam ends, a door and small windows, a soft contact shadow"""
+    global AO_M
+    root = kit.empty((x, y, 0), name)
+    root.rotation_euler = (0, 0, yaw)
+    parts = [box(name + "Body", -w / 2, -d / 2, 0, w / 2, d / 2, h, col, shade),
+             box(name + "Lip", -w / 2 - 0.06, -d / 2 - 0.06, h, w / 2 + 0.06, d / 2 + 0.06, h + 0.14, _hexf(col, 1.04), shade, grime=0.0)]
+    if vigas:
+        n = max(2, int(w / 0.8))
+        for i in range(n):
+            vx = -w / 2 + (i + 0.5) * w / n
+            parts.append(box(name + f"Viga{i}", vx - 0.05, -d / 2 - 0.28, h - 0.42, vx + 0.05, -d / 2 + 0.01, h - 0.32, "#5C3E26", shade, grime=0.0, var=0.05))
+    dx = random.uniform(-w * 0.25, w * 0.25)
+    dh = min(1.7, h * 0.55)
+    parts.append(box(name + "DoorFrame", dx - 0.36, -d / 2 - 0.03, 0, dx + 0.36, -d / 2 + 0.01, dh + 0.1, _hexf(col, 0.86), shade, grime=0.0))
+    parts.append(box(name + "Door", dx - 0.28, -d / 2 - 0.05, 0, dx + 0.28, -d / 2 + 0.01, dh, door, shade, grime=0.0, var=0.06, grain=0.12, ripple_scale=9.0))
+    for i in range(windows):
+        wx = random.uniform(-w / 2 + 0.4, w / 2 - 0.4)
+        if abs(wx - dx) < 0.6:
+            continue
+        wz = h * 0.62
+        wc = "#FFC870" if glow else "#2E1E14"
+        parts.append(box(name + f"Win{i}", wx - 0.17, -d / 2 - 0.04, wz, wx + 0.17, -d / 2 + 0.01, wz + 0.3, wc, (1.0, 1.0, 1.0, 1.0, 1.0) if glow else shade, grime=0.0, var=0.02))
+    for ob in parts:
+        kit.parent(ob, root)
+    if ao:
+        if AO_M is None:
+            AO_M = soft_glow("#4A2812", 0.0, "HouseAO", power=1.0, alpha=0.38)[0]
+        a = card(name + "AO", w + 1.6, d + 1.6, (0, 0, 0.008), AO_M, upright=False)
+        kit.parent(a, root)
+    return root
+
+
+
 def _uv(ob):
     me = ob.data
     uv = me.uv_layers.new(name="UV")
@@ -246,6 +344,7 @@ class Rig:
         self.inner.scale = (facing * scale, scale, scale)
         P = self.inner
         robe, robe_d, wrap, skin, sandal, belt = (flat(pal[k]) for k in ("robe", "robe_d", "wrap", "skin", "sandal", "belt"))
+        robe = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.28)          # cloth: a breath of weave, darker toward the hem
         skin_d = flat(pal.get("skin_d", "#5E3A28"))
         if view == "front":
             self.feet = [piece(name + "FootL", ell(-0.1, 0.035, 0.075, 0.035), 0.02, sandal, P),
@@ -389,6 +488,7 @@ def lying(name, loc):
     man = kit.empty(loc, name)
     face_cam(man)
     R, RD, W, S, SD, SA, BE = (flat(c) for c in ("#9E2430", "#7A1A24", "#E6D3B3", "#8A5A3C", "#6E4630", "#4A3326", "#3A2A22"))
+    R = tex_mat("#9E2430", var=0.05, scale=7.0, grime=0.0)
 
     def arc(cx, cz, rx, rz, a0, a1, n=16):
         return [(cx + rx * math.cos(a0 + (a1 - a0) * i / n), cz + rz * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
@@ -424,8 +524,8 @@ SCHOLAR = dict(robe="#2F5596", robe_d="#24447A", wrap="#F2EEE6", wrap_d="#DCD5C8
 
 # ================================================================ SET 1: the desert road (origin 0, 0, 0)
 SAND, ROAD = "#C9955E", "#DDB07A"
-ground_poly("Ground", [(-200, -70), (200, -70), (200, 260), (-200, 260)], 0, flat(SAND))
-ground_poly("Road", [(-1.35, -70), (1.35, -70), (1.05, 30), (0.55, 160), (-0.55, 160), (-1.05, 30)], 0.004, flat(ROAD))
+ground_poly("Ground", [(-200, -70), (200, -70), (200, 260), (-200, 260)], 0, tex_mat(SAND, var=0.07, scale=0.12, grime=0.0, ripple=0.06, ripple_scale=0.35))
+ground_poly("Road", [(-1.35, -70), (1.35, -70), (1.05, 30), (0.55, 160), (-0.55, 160), (-1.05, 30)], 0.004, tex_mat(ROAD, var=0.09, scale=0.6, grime=0.0, ripple=0.03, ripple_scale=0.8))
 for i in range(40):
     side = random.choice((-1, 1))
     y, x, r = random.uniform(-20, 16), side * random.uniform(1.4, 3.6), random.uniform(0.05, 0.13)
@@ -447,20 +547,19 @@ for i in range(34):
     w, h = random.uniform(1.6, 3.4), random.uniform(1.4, 3.2)
     y = random.uniform(52, 62)
     col = random.choice(("#F6E7CC", "#F1DDBB", "#FAEEDB"))
-    wall_poly(f"GoodHouse{i}", [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], 0, flat(col), loc=(x, y, 0))
-    wall_poly(f"GoodDoor{i}", [(-0.22, 0), (0.22, 0), (0.22, 0.85), (-0.22, 0.85)], -0.01, flat("#C9A57A"), loc=(x + random.uniform(-0.5, 0.5), y, 0))
+    house(f"GoodHouse{i}", x, y, w, random.uniform(1.6, 3.0), h, col, windows=2, vigas=random.random() < 0.6, ao=False)
 # behind him: the land he came from, a dark town under a dim sky
 card("BackSky", 300, 90, (0, -62, -4), vgrad_mat("BackSky", "#6A3A2C", "#2A1618", 0.7), base=True, yaw=180)
 for i in range(16):
     x = random.uniform(-16, 16)
     w, h = random.uniform(2.5, 5.0), random.uniform(2.5, 6.0)
     y = random.uniform(-40, -32)
-    ob = wall_poly(f"BadHouse{i}", [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], 0, flat(random.choice(("#2E1C1C", "#3A2222", "#261616"))), loc=(x, y, 0))
-    ob.rotation_euler = (0, 0, math.pi)
+    house(f"BadHouse{i}", x, y, w, random.uniform(2.5, 4.0), h, random.choice(("#3A2222", "#442828", "#301A1A")), yaw=math.pi, door="#1A0E0C",
+          windows=random.choice((0, 1, 2)), glow=random.random() < 0.35, shade=(1.0, 0.8, 1.1, 0.7, 0.9), ao=False)
 # the monk's hut on a mound beside the road
 card("Mound", 9, 2.2, (-9, 14, 0), soft_glow("#C08A55", 1.0, "Mound", power=0.5)[0], base=True)
-wall_poly("Hut", [(-1.6, 0), (1.6, 0), (1.6, 2.3), (1.2, 2.6), (-1.2, 2.6), (-1.6, 2.3)], 0, flat("#B98F68"), loc=(-9, 14, 0.5))
-wall_poly("HutDoor", [(-0.35, 0), (0.35, 0), (0.35, 1.5), (-0.35, 1.5)], -0.01, flat("#3A2618"), loc=(-9.6, 14, 0.5))
+hut = house("Hut", -9, 14.9, 3.2, 1.8, 2.4, "#B98F68", door="#2E1E12", windows=0)
+hut.location.z = 0.5
 wall_poly("HutWin", [(-0.3, 0), (0.3, 0), (0.3, 0.45), (-0.3, 0.45)], -0.01, flat("#FFD98A", strength=1.6), loc=(-8.4, 14, 1.7))
 card("HutWinGlow", 2.0, 2.0, (-8.4, 13.95, 1.95), soft_glow("#FFC870", 1.2, "HutWinGlow", power=1.6, alpha=0.6)[0])
 # air
@@ -553,7 +652,7 @@ for i in range(14):
     piece(f"Rock{i}Body", [(-w / 2, 0), (w / 2, 0), (w * 0.42, h * 0.7), (w * 0.1, h), (-w * 0.3, h * 0.85), (-w * 0.48, h * 0.4)], 0.0,
           flat(random.choice(("#A9784A", "#9C6C42", "#B3834F"))), rk)
     piece(f"Rock{i}Lit", [(-w * 0.3, h * 0.85), (w * 0.1, h), (w * 0.42, h * 0.7), (w * 0.2, h * 0.62), (-w * 0.25, h * 0.7)], -0.004, flat("#D8A36A"), rk)
-CLOUD_M, _ = soft_glow("#5A3218", 0.0, "CloudShadow", power=1.3, alpha=0.32)
+CLOUD_M, _ = soft_glow("#5A3218", 0.0, "CloudShadow", power=1.1, alpha=0.42)
 for i in range(9):
     w, h = random.uniform(16, 30), random.uniform(9, 16)
     y, x0 = random.uniform(-30, 70), random.uniform(-40, 40)
@@ -589,14 +688,15 @@ close_set("road")
 X2 = 300
 for i in range(16):
     x = X2 - 4 + i * 0.5
-    wall_poly(f"Plank{i}", [(0, 0), (0.5, 0), (0.5, 3.4), (0, 3.4)], 0, flat("#5A3A22" if i % 2 else "#4E321D"), loc=(x, 2.0, 0))
-ground_poly("RoomFloor", [(X2 - 6, -4), (X2 + 6, -4), (X2 + 6, 2), (X2 - 6, 2)], 0, flat("#2E1E14"))
+    wall_poly(f"Plank{i}", [(0.012, 0), (0.488, 0), (0.488, 3.4), (0.012, 3.4)], 0, tex_mat("#5A3A22" if i % 2 else "#4E321D", var=0.12, scale=3.0, grime=0.3, grain=0.22, ripple_scale=1.6), loc=(x, 2.0, 0))
+    wall_poly(f"PlankGap{i}", [(0, 0), (0.5, 0), (0.5, 3.4), (0, 3.4)], 0.01, flat("#1E120A"), loc=(x, 2.0, 0))
+ground_poly("RoomFloor", [(X2 - 6, -4), (X2 + 6, -4), (X2 + 6, 2), (X2 - 6, 2)], 0, tex_mat("#3A2618", var=0.12, scale=2.0, grime=0.0, grain=0.2, ripple_scale=1.2))
 wall_poly("Window", [(-0.32, 0), (0.32, 0), (0.32, 0.7), (-0.32, 0.7)], -0.01, flat("#F4D7A0", strength=1.4), loc=(X2 + 1.9, 2.0, 1.9))
 for bx in (-0.11, 0.11):
     wall_poly(f"WinBar{bx}", [(-0.02, 0), (0.02, 0), (0.02, 0.7), (-0.02, 0.7)], -0.02, flat("#3A2616"), loc=(X2 + 1.9 + bx, 2.0, 1.9))
 card("WinGlow", 2.4, 2.4, (X2 + 1.9, 1.95, 2.25), soft_glow("#FFCF8A", 0.9, "WinGlow", power=1.6, alpha=0.5)[0])
-wall_poly("Table", [(-1.4, 0), (1.4, 0), (1.4, 0.78), (-1.4, 0.78)], 0, flat("#3B2716"), loc=(X2 + 0.6, 0.6, 0))
-wall_poly("TableTop", [(-1.5, 0.74), (1.5, 0.74), (1.5, 0.82), (-1.5, 0.82)], -0.01, flat("#6A4A2E"), loc=(X2 + 0.6, 0.6, 0))
+box("Table", X2 + 0.6 - 1.4, 0.6, 0, X2 + 0.6 + 1.4, 1.2, 0.74, "#3B2716", var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
+box("TableTop", X2 + 0.6 - 1.5, 0.55, 0.74, X2 + 0.6 + 1.5, 1.25, 0.82, "#6A4A2E", shade=(1.0, 1.05, 0.85, 1.25, 0.9), var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
 wall_poly("Book", [(-0.25, 0.82), (0.25, 0.82), (0.22, 0.87), (-0.22, 0.87)], -0.02, flat("#D8CDB8"), loc=(X2 + 1.15, 0.58, 0))
 wall_poly("Candle", [(-0.035, 0.82), (0.035, 0.82), (0.035, 1.0), (-0.035, 1.0)], -0.03, flat("#EFE4CC"), loc=(X2 + 0.25, 0.56, 0))
 FLAME = card("Flame", 0.09, 0.2, (X2 + 0.25, 0.52, 1.1), soft_glow("#FFD27A", 3.0, "Flame", power=0.9)[0])
@@ -614,29 +714,29 @@ close_set("room")
 
 # ================================================================ SET 3: the scholar's house, the doorway and the bright street (origin 600, 0, 0)
 X3 = 600
-wall_poly("DoorWallL", [(-6, 0), (-0.7, 0), (-0.7, 3.6), (-6, 3.6)], 0, flat("#2A1C14"), loc=(X3, 3.0, 0))
-wall_poly("DoorWallR", [(0.7, 0), (6, 0), (6, 3.6), (0.7, 3.6)], 0, flat("#2A1C14"), loc=(X3, 3.0, 0))
-wall_poly("DoorLintel", [(-0.7, 2.45), (0.7, 2.45), (0.7, 3.6), (-0.7, 3.6)], 0, flat("#2A1C14"), loc=(X3, 3.0, 0))
+wall_poly("DoorWallL", [(-6, 0), (-0.7, 0), (-0.7, 3.6), (-6, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
+wall_poly("DoorWallR", [(0.7, 0), (6, 0), (6, 3.6), (0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
+wall_poly("DoorLintel", [(-0.7, 2.45), (0.7, 2.45), (0.7, 3.6), (-0.7, 3.6)], 0, tex_mat("#2E1F16", var=0.14, scale=2.2, grime=0.3), loc=(X3, 3.0, 0))
 wall_poly("DoorJamb", [(-0.78, 0), (-0.7, 0), (-0.7, 2.45), (-0.78, 2.45)], -0.01, flat("#4A3424"), loc=(X3, 3.0, 0))
 wall_poly("DoorJambR", [(0.7, 0), (0.78, 0), (0.78, 2.45), (0.7, 2.45)], -0.01, flat("#4A3424"), loc=(X3, 3.0, 0))
 leaf = wall_poly("DoorLeaf", [(0, 0), (1.25, 0), (1.25, 2.4), (0, 2.4)], 0, flat("#3E2A1C"), loc=(X3 - 0.7, 3.0, 0))
 leaf.rotation_euler = (0, 0, math.radians(-115))
-wall_poly("SideWall", [(-3, 0), (3, 0), (3, 3.6), (-3, 3.6)], 0, flat("#24180F"), loc=(X3 + 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+wall_poly("SideWall", [(-3, 0), (3, 0), (3, 3.6), (-3, 3.6)], 0, tex_mat("#2A1C12", var=0.14, scale=2.2, grime=0.3), loc=(X3 + 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
 ground_poly("DoorCeiling", [(X3 - 6, -5), (X3 + 6, -5), (X3 + 6, 3.0), (X3 - 6, 3.0)], 3.4, flat("#22170F"))
 for i in range(7):
     yb = -4.2 + i * 1.15
     ground_poly(f"DoorBeamWood{i}", [(X3 - 6, yb), (X3 + 6, yb), (X3 + 6, yb + 0.16), (X3 - 6, yb + 0.16)], 3.32, flat("#3A2818"))
-wall_poly("SideWallL", [(-4, 0), (3, 0), (3, 3.6), (-4, 3.6)], 0, flat("#2B1D13"), loc=(X3 - 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+wall_poly("SideWallL", [(-4, 0), (3, 0), (3, 3.6), (-4, 3.6)], 0, tex_mat("#2E1F14", var=0.14, scale=2.2, grime=0.3), loc=(X3 - 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
 wall_poly("BackWall", [(-6, 0), (6, 0), (6, 3.6), (-6, 3.6)], 0, flat("#24180F"), loc=(X3, -5.0, 0))
-ground_poly("DoorFloor", [(X3 - 6, -4), (X3 + 6, -4), (X3 + 6, 3), (X3 - 6, 3)], 0, flat("#3A2818"))
+ground_poly("DoorFloor", [(X3 - 6, -4), (X3 + 6, -4), (X3 + 6, 3), (X3 - 6, 3)], 0, tex_mat("#4A3422", var=0.1, scale=3.0, grime=0.0, brick=("#24170E", 1.6)))
 card("FloorSpill", 2.2, 3.4, (X3 + 0.1, 1.4, 0.006), soft_glow("#FFE2B0", 1.1, "FloorSpill", power=1.2, alpha=0.6)[0], upright=False)
 card("DoorBeam", 2.0, 3.0, (X3, 2.2, 1.3), soft_glow("#FFE9C4", 1.0, "DoorBeam", power=1.4, alpha=0.14)[0])
-ground_poly("Street", [(X3 - 30, 3), (X3 + 30, 3), (X3 + 30, 80), (X3 - 30, 80)], 0, flat("#F0D7AE"))
+ground_poly("Street", [(X3 - 30, 3), (X3 + 30, 3), (X3 + 30, 80), (X3 - 30, 80)], 0, tex_mat("#EAD0A4", var=0.08, scale=0.5, grime=0.0, ripple=0.04, ripple_scale=0.6))
 for i, (x, y, w, h, c) in enumerate(((-3.2, 9, 3.0, 4.2, "#EBD3AA"), (3.4, 10, 3.2, 3.6, "#F2DEBA"), (-2.6, 16, 2.6, 3.0, "#F5E4C6"), (2.8, 18, 2.8, 3.4, "#F3E0BE"))):
-    wall_poly(f"StreetHouse{i}", [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], 0, flat(c), loc=(X3 + x, y, 0))
+    house(f"StreetHouse{i}", X3 + x, y, w, 2.4, h, c, windows=2)
 for x in (-1.0, 1.0):
-    wall_poly(f"GatePost{x}", [(-0.18, 0), (0.18, 0), (0.18, 2.6), (-0.18, 2.6)], 0, flat("#C9A57A"), loc=(X3 + x, 14, 0))
-wall_poly("GateTop", [(-1.3, 2.5), (1.3, 2.5), (1.3, 2.9), (-1.3, 2.9)], -0.01, flat("#B8936A"), loc=(X3, 14, 0))
+    box(f"GatePost{x}", X3 + x - 0.18, 13.8, 0, X3 + x + 0.18, 14.2, 2.6, "#C9A57A")
+box("GateTop", X3 - 1.3, 13.75, 2.5, X3 + 1.3, 14.25, 2.9, "#B8936A", grime=0.0)
 card("StreetSky", 120, 60, (X3, 40, -2), vgrad_mat("StreetSky", "#FFF4DE", "#F8D9A8", 0.5), base=True)
 card("StreetSun", 30, 30, (X3, 38, 9), soft_glow("#FFF6E4", 2.2, "StreetSun", power=1.2)[0])
 for i, (x, y, h, ln) in enumerate(((-5.0, 13, 5.8, 1), (5.4, 21, 6.4, -1), (-1.8, 30, 6.8, 1))):
