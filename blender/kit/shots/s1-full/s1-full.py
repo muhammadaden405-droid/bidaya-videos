@@ -207,7 +207,7 @@ def tex_mat(col, var=0.10, scale=2.5, grime=0.22, ripple=0.0, ripple_scale=1.0, 
         nt.links.new(mp.outputs[0], it.inputs["Vector"])
         bw = nt.nodes.new("ShaderNodeRGBToBW")
         nt.links.new(it.outputs["Color"], bw.inputs[0])
-        f = _math(nt, "ADD", 1.0 - tk, _math(nt, "MULTIPLY", bw.outputs[0], tk / TEX_MEAN[img]))
+        f = _math(nt, "ADD", 1.0 - tk, _math(nt, "MULTIPLY", bw.outputs[0], tk / TEX_MEAN[img.replace("_soft", "")]))
         mix = nt.nodes.new("ShaderNodeMix")
         mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
         mix.inputs["Factor"].default_value = 1.0
@@ -246,8 +246,8 @@ def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=Fal
     global AO_M
     root = kit.empty((x, y, 0), name)
     root.rotation_euler = (0, 0, yaw)
-    parts = [box(name + "Body", -w / 2, -d / 2, 0, w / 2, d / 2, h, col, shade, img=img, tile=2.2),
-             box(name + "Lip", -w / 2 - 0.06, -d / 2 - 0.06, h, w / 2 + 0.06, d / 2 + 0.06, h + 0.14, _hexf(col, 1.04), shade, grime=0.0, img=img, tile=2.2)]
+    parts = [box(name + "Body", -w / 2, -d / 2, 0, w / 2, d / 2, h, col, shade, img=img + "_soft", tile=2.6, tk=0.5),
+             box(name + "Lip", -w / 2 - 0.06, -d / 2 - 0.06, h, w / 2 + 0.06, d / 2 + 0.06, h + 0.14, _hexf(col, 1.04), shade, grime=0.0, img=img + "_soft", tile=2.6, tk=0.5)]
     if vigas:
         n = max(2, int(w / 0.8))
         for i in range(n):
@@ -256,7 +256,7 @@ def house(name, x, y, w, d, h, col, yaw=0.0, door="#5A3A22", windows=1, glow=Fal
     dx = random.uniform(-w * 0.25, w * 0.25)
     dh = min(1.7, h * 0.55)
     parts.append(box(name + "DoorFrame", dx - 0.36, -d / 2 - 0.03, 0, dx + 0.36, -d / 2 + 0.01, dh + 0.1, _hexf(col, 0.86), shade, grime=0.0))
-    parts.append(box(name + "Door", dx - 0.28, -d / 2 - 0.05, 0, dx + 0.28, -d / 2 + 0.01, dh, door, shade, grime=0.0, var=0.06, img="weathered_brown_planks", tile=1.2))
+    parts.append(box(name + "Door", dx - 0.28, -d / 2 - 0.05, 0, dx + 0.28, -d / 2 + 0.01, dh, door, shade, grime=0.0, var=0.06, img="weathered_brown_planks_soft", tile=1.2, tk=0.5))
     for i in range(windows):
         wx = random.uniform(-w / 2 + 0.4, w / 2 - 0.4)
         if abs(wx - dx) < 0.6:
@@ -1106,7 +1106,7 @@ class Fallen:
             tilt = pivot(name + key + "Tilt", (0, 0, 0), root)
             con = tilt.constraints.new("LOCKED_TRACK")
             con.target, con.lock_axis, con.track_axis = CAM, "LOCK_X", "TRACK_NEGATIVE_Y"
-            con.influence = 0.6
+            con.influence = 0.35
             layered(name + key + "Body", prof, tilt, 0.0, step=-0.0008)
             self.v[key] = root
         sm, _ = soft_glow("#3A1E0E", 0.0, name + "Shadow", power=1.1, alpha=0.5)
@@ -1700,7 +1700,7 @@ for fr in range(A0, A1 + 1):
     cx_, cy_, cz_ = (CAMPOS[fr][i_] - K_LIE.loc[i_] for i_ in range(3))
     hz_ = math.hypot(cx_, cy_) or 1e-6
     elev_ = math.degrees(math.atan2(cz_, hz_))
-    lseq[fr] = "top" if elev_ >= 28 or abs(cx_) / hz_ < 0.4 else ("px" if cx_ > 0 else "nx")
+    lseq[fr] = "top" if elev_ >= 55 else ("px" if cx_ > 0 else "nx")
 for i_ in range(len(SHOTS)):                      # he lies still: one drawing for a whole shot (the one at its middle)
     fs_ = [f for f in range(SF[i_], SF[i_ + 1]) if f in lseq]
     if fs_:
@@ -1708,6 +1708,15 @@ for i_ in range(len(SHOTS)):                      # he lies still: one drawing f
         for f in fs_:
             lseq[f] = k_
 lw = runs(lseq)
+for key_, base_ in (("px", 0.0), ("nx", 180.0)):          # each profile card swings up to 55 degrees toward the camera (never edge-on)
+    root_ = K_LIE.v[key_]
+    for fr in range(A0, A1 + 1):
+        if fr not in CAMPOS:
+            continue
+        az_ = math.degrees(math.atan2(CAMPOS[fr][1] - K_LIE.loc[1], CAMPOS[fr][0] - K_LIE.loc[0]))
+        dz_ = (az_ - base_ + 180) % 360 - 180
+        root_.rotation_euler = (0, 0, math.radians(base_ + max(-55.0, min(55.0, dz_)) + 90))
+        root_.keyframe_insert("rotation_euler", frame=L(fr))
 VIEW_LOG["Fallen"] = {k: [(round(a0, 2), round(a1, 2)) for a0, a1 in w] for k, w in lw.items()}
 for k, r in K_LIE.v.items():
     for o in tree(r):
