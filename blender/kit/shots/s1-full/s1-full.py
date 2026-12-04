@@ -1172,8 +1172,6 @@ hut.location.z = 0.5
 wall_poly("HutWin", [(-0.3, 0), (0.3, 0), (0.3, 0.45), (-0.3, 0.45)], -0.04, flat("#FFD98A", strength=1.6), loc=(-8.4, 14, 1.7))
 card("HutWinGlow", 2.0, 2.0, (-8.4, 13.95, 1.95), soft_glow("#FFC870", 1.2, "HutWinGlow", power=1.6, alpha=0.6)[0])
 # air
-dust = kit.motes(80, center=(0, 0, 1.4), spread=(12, 24, 2.8), size=0.011, color="#FFF0D0", strength=1.4, seed=5)
-kit.key(dust, "location", [(L(1), (0.6, 0, 1.4)), (L(q(61)), (-8, 0.5, 1.6))], ease="linear")
 streak_m, _ = soft_glow("#F7E2BC", 1.1, "Streak", power=1.5, alpha=0.5)
 for i in range(16):
     y, z, ln = random.uniform(-10, 9), random.uniform(0.03, 0.35), random.uniform(1.2, 2.6)
@@ -1447,7 +1445,6 @@ WALL_SHADOW = card("KillerWallShadow", 1.6, 3.2, (X2 - 3.0, 1.9, 1.5), SHADOW_M)
 BLACK = card("Black", 3, 3, (X2 + 0.35, -0.25, 0.95), flat("#000000"))
 shaft = card("WinShaft", 0.9, 3.6, (X2 + 1.15, 1.7, 1.35), soft_glow("#FFD8A0", 1.0, "WinShaft", power=1.2, alpha=0.32)[0])
 shaft.rotation_euler = (0, math.radians(-32), 0)
-room_dust = kit.motes(40, center=(X2 + 0.3, 0.8, 1.4), spread=(4, 2.5, 2.2), size=0.006, color="#FFD9A0", strength=1.2, seed=9)
 K_ROOM = Person("KRoom", (X2 - 1.1, 0.2, 0), KILLER, yaw=-35, facing=1, turban=True, beard="#2B1A12", short_beard=True)
 MONK_R = Person("Monk", (X2 + 0.95, 1.55, -0.15), MONK, yaw=-130, facing=-1, hood=True, beard="#E8E4DC")
 close_set("room")
@@ -1481,7 +1478,6 @@ card("StreetSky", 120, 60, (X3, 40, -2), vgrad_mat("StreetSky", "#FFF4DE", "#F8D
 card("StreetSun", 30, 30, (X3, 38, 9), soft_glow("#FFF6E4", 2.2, "StreetSun", power=1.2)[0])
 for i, (x, y, h, ln) in enumerate(((-5.0, 13, 5.8, 1), (5.4, 21, 6.4, -1), (-1.8, 30, 6.8, 1))):
     palm(f"StreetPalm{i}", (X3 + x, y, 0), h, ln * 0.6)
-door_dust = kit.motes(50, center=(X3, 1.8, 1.3), spread=(1.8, 2.5, 2.4), size=0.006, color="#FFF0D0", strength=1.6, seed=13)
 K_DOOR = Person("KDoor", (X3, 3.25, 0), KILLER, yaw=-62, facing=1, turban=True, beard="#2B1A12", short_beard=True)
 SCH = Person("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, yaw=-150, facing=-1, turban=True, beard="#EDEAE4", hair="#CFC8BC")
 close_set("door")
