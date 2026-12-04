@@ -68,7 +68,13 @@ def flat(color, name=None, strength=1.0):
     return _mats[k]
 
 
+BLENDED_MATS = set()
+
+
 def _blend(mat):
+    BLENDED_MATS.add(mat.name)
+    if hasattr(mat, "use_transparent_shadow"):
+        mat.use_transparent_shadow = False
     if hasattr(mat, "surface_render_method"):
         mat.surface_render_method = "BLENDED"
     else:
@@ -1159,10 +1165,11 @@ for i in range(16):
     house(f"BadHouse{i}", x, y, w, random.uniform(2.5, 4.0), h, random.choice(("#3A2222", "#442828", "#301A1A")), yaw=math.pi, door="#1A0E0C",
           windows=random.choice((0, 1, 2)), glow=random.random() < 0.35, shade=(1.0, 0.8, 1.1, 0.7, 0.9), ao=False, img="red_plaster_weathered")
 # the monk's hut on a mound beside the road
-card("Mound", 9, 2.2, (-9, 14, 0), soft_glow("#C08A55", 1.0, "Mound", power=0.5)[0], base=True)
+card("Mound", 9, 2.2, (-9, 16.2, 0),       # behind the hut (its walls run y 14.0-15.8), never in a wall's plane
+     soft_glow("#C08A55", 1.0, "Mound", power=0.5)[0], base=True)
 hut = house("Hut", -9, 14.9, 3.2, 1.8, 2.4, "#B98F68", door="#2E1E12", windows=0)
 hut.location.z = 0.5
-wall_poly("HutWin", [(-0.3, 0), (0.3, 0), (0.3, 0.45), (-0.3, 0.45)], -0.01, flat("#FFD98A", strength=1.6), loc=(-8.4, 14, 1.7))
+wall_poly("HutWin", [(-0.3, 0), (0.3, 0), (0.3, 0.45), (-0.3, 0.45)], -0.04, flat("#FFD98A", strength=1.6), loc=(-8.4, 14, 1.7))
 card("HutWinGlow", 2.0, 2.0, (-8.4, 13.95, 1.95), soft_glow("#FFC870", 1.2, "HutWinGlow", power=1.6, alpha=0.6)[0])
 # air
 dust = kit.motes(80, center=(0, 0, 1.4), spread=(12, 24, 2.8), size=0.011, color="#FFF0D0", strength=1.4, seed=5)
@@ -1418,8 +1425,8 @@ for i in range(16):
     wall_poly(f"PlankGap{i}", [(0, 0), (0.5, 0), (0.5, 3.4), (0, 3.4)], 0.01, flat("#1E120A"), loc=(x, 2.0, 0))
 ground_poly("RoomCeiling", [(X2 - 6, -5), (X2 + 6, -5), (X2 + 6, 2.05), (X2 - 6, 2.05)], 3.3, tex_mat("#2A1A10", var=0.08, scale=2.0, grime=0.0, img="weathered_brown_planks", tile=1.6))
 for i in range(6):
-    yb = -4.0 + i * 1.2
-    box(f"RoomBeam{i}", X2 - 6, yb, 3.12, X2 + 6, yb + 0.18, 3.3, "#3A2616", var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
+    yb = -4.0 + i * 1.12                           # the last beam stays clear of the back wall (y 2.0)
+    box(f"RoomBeam{i}", X2 - 6, yb, 3.12, X2 + 6, yb + 0.18, 3.285, "#3A2616", var=0.1, scale=3, grime=0.0, grain=0.15, ripple_scale=1.5)
 for sx in (-4.0, 4.0):
     wall_poly(f"RoomSide{sx}", [(-5, 0), (2, 0), (2, 3.4), (-5, 3.4)], 0, tex_mat("#43291A", var=0.08, scale=3.0, grime=0.3, img="old_planks_02", tile=1.6),
               loc=(X2 + sx, 0, 0)).rotation_euler = (0, 0, math.radians(90))
@@ -1888,6 +1895,12 @@ for k, r in K_LIE.v.items():
 WIN[K_LIE.shadow] = K_LIE.wins
 if START == 1:
     json.dump(VIEW_LOG, open(os.path.join(os.path.dirname(TEX_DIR), "views-log.json"), "w"), indent=1)
+
+# ================================================================ see-through cards (glows, dust, light shafts, mounds, soft shadows) cast no
+# shadows: with one render sample their shadows came out different every frame and flickered on walls and ceilings
+for ob_ in bpy.data.objects:
+    if ob_.type == "MESH" and any(sl.material and sl.material.name in BLENDED_MATS for sl in ob_.material_slots):
+        ob_.visible_shadow = False
 
 # ================================================================ visibility: an object shows only in its set's shots (and its own windows)
 set_wins = {k: [] for k in SETS}
