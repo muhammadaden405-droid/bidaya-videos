@@ -1305,52 +1305,89 @@ def above(pts, z0):
 
 
 class Worshipper:
-    """a man at prayer seen from behind (the camera is behind the rows). A fixed card, not turned to the camera: the lower robe on
-    the root, the upper body on a hip pivot that bows forward (rotation about X) for ruku and folds down for sujud."""
+    """a man at prayer seen from behind (the camera is behind the rows): three upright drawings, standing (qiyam), bowing (ruku) and
+    prostrating (sujud), each drawn as the back of a man in that pose. One shows at a time; each squashes or settles into the next."""
 
     def __init__(self, name, loc, pal, beard="#2B1A12"):
         self.root = kit.empty(loc, name)
-        self.low = pivot(name + "Low", (0, 0, 0), self.root)
-        self.hip = pivot(name + "Hip", (0, 0, HIP), self.root)
         robe = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.28)
         robe_l, fold_c, robe_d = flat(_hexf(pal["robe"], 1.12)), flat(_hexf(pal["robe"], 0.84)), flat(pal["robe_d"])
+        shade = flat(_hexf(pal["robe"], 0.7))
         skin, skin_d, wrap, wd = flat(pal["skin"]), flat(pal["skin_d"]), flat(pal["wrap"]), flat(pal["wrap_d"])
+        belt, sole = flat(pal["belt"]), flat("#3A281C")
+        self.p = {k: pivot(name + k, (0, 0, 0), self.root) for k in ("stand", "bow", "prost")}
+        hem = [(below(ROBE_DRAPE, 0.2), fold_c)]
+        for x0, x1, w, b_ in ((-0.16, -0.24, 0.026, -0.012), (-0.07, -0.1, 0.022, 0.0), (0.06, 0.1, 0.024, 0.012), (0.16, 0.235, 0.022, 0.012)):
+            hem += [(fold(x0, 0.8, x1, 0.15, 0.008, w, b_), fold_c), (fold(x0 + 0.034, 0.79, x1 + 0.04, 0.16, 0.003, w * 0.4, b_), robe_l)]
+        # --- qiyam: standing, hands folded in front, elbows a little out at the sides
+        P = self.p["stand"]
         for k_, x_ in enumerate((-0.1, 0.1)):
-            layered(name + f"Heel{k_}", heel_shapes(x_, skin, flat("#3A281C"), flat(pal["sandal"])), self.low, 0.02)
-        piece(name + "RobeLow", below(ROBE_DRAPE, HIP + 0.01), 0.0, robe, self.low)
-        lowf = [(below(ROBE_DRAPE, 0.2), fold_c)]
-        for x0, x1, w, b in ((-0.16, -0.24, 0.026, -0.012), (-0.07, -0.1, 0.022, 0.0), (0.06, 0.1, 0.024, 0.012), (0.16, 0.235, 0.022, 0.012)):
-            lowf += [(fold(x0, 0.8, x1, 0.15, 0.008, w, b), fold_c), (fold(x0 + 0.034, 0.79, x1 + 0.04, 0.16, 0.003, w * 0.4, b), robe_l)]
-        layered(name + "LowDrape", lowf, self.low, -0.002, step=-0.0004)
-        up = lambda pts: [(x, z - HIP) for x, z in pts]
-        # shoulders a little wider at the elbows: hands folded in front, elbows out at the sides
-        piece(name + "RobeUp", up(above(ROBE_DRAPE, HIP - 0.04)), 0.0, robe, self.hip)
-        upf = [(up(fold(-0.1, 1.4, -0.13, 0.9, 0.012, 0.004, -0.01)), fold_c), (up(fold(0.1, 1.4, 0.13, 0.9, 0.012, 0.004, 0.01)), fold_c),
-               (up(fold(0.0, 1.43, 0.0, 0.88, 0.005, 0.006)), robe_d),
-               (up(curve([(-0.24, 0.79), (0.0, 0.775), (0.24, 0.79), (0.242, 0.875), (0.0, 0.865), (-0.242, 0.875)], 3)), flat(pal["belt"]))]
+            layered(name + f"SHeel{k_}", heel_shapes(x_, skin, sole, flat(pal["sandal"])), P, 0.02)
         for sd in (-1, 1):
-            upf.append((up(curve([(sd * 0.2, 1.36), (sd * 0.275, 1.25), (sd * 0.3, 1.1), (sd * 0.27, 1.02), (sd * 0.22, 1.06), (sd * 0.22, 1.3)], 4)), robe))
-            upf.append((up(fold(sd * 0.255, 1.3, sd * 0.28, 1.06, 0.004, 0.008, sd * 0.01)), fold_c))
-        layered(name + "UpDrape", upf, self.hip, -0.002, step=-0.0004)
-        H = pivot(name + "Head", (0, -0.01, 1.6 - HIP), self.hip)
-        layered(name + "HeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
-                                    (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
-                                    (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
-                                    (NAPE_HAIR, flat(beard)), (TURBAN_BACK, wrap)]
+            piece(name + f"SElbow{sd}", curve([(sd * 0.2, 1.38), (sd * 0.285, 1.25), (sd * 0.305, 1.1), (sd * 0.275, 1.0), (sd * 0.2, 1.02)], 4), 0.004, fold_c, P)
+        piece(name + "SRobe", ROBE_DRAPE, 0.0, robe, P)
+        up = hem + [(fold(-0.1, 1.4, -0.13, 0.9, 0.012, 0.004, -0.01), fold_c), (fold(0.1, 1.4, 0.13, 0.9, 0.012, 0.004, 0.01), fold_c),
+                    (fold(0.0, 1.43, 0.0, 0.88, 0.005, 0.006), robe_d),
+                    (curve([(-0.24, 0.79), (0.0, 0.775), (0.24, 0.79), (0.242, 0.875), (0.0, 0.865), (-0.242, 0.875)], 3), belt)]
+        layered(name + "SDrape", up, P, -0.002, step=-0.0004)
+        H = pivot(name + "SHead", (0, -0.01, 1.6), P)
+        layered(name + "SHeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
+                                     (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
+                                     (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
+                                     (NAPE_HAIR, flat(beard)), (TURBAN_BACK, wrap)]
                 + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal["wrap_d"], 0.92))) for b in TURBAN_BANDS]
                 + [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)], H, -0.004)
+        # --- ruku: legs straight, the back level and running away from us: a rounded back, the shoulders beyond it, the top of the turban
+        P = self.p["bow"]
+        for k_, x_ in enumerate((-0.1, 0.1)):
+            layered(name + f"BHeel{k_}", heel_shapes(x_, skin, sole, flat(pal["sandal"])), P, 0.02)
+        for sd in (-1, 1):                                   # sleeves going down to the hands on the knees
+            layered(name + f"BArm{sd}", [(curve([(sd * 0.2, 1.06), (sd * 0.3, 1.02), (sd * 0.315, 0.86), (sd * 0.3, 0.62), (sd * 0.23, 0.6), (sd * 0.22, 0.85)], 4), fold_c),
+                                          (fold(sd * 0.29, 0.98, sd * 0.285, 0.66, 0.004, 0.006, sd * 0.005), shade)], P, 0.006)
+        layered(name + "BRobe", [(below(ROBE_DRAPE, 0.9), robe)] + hem, P, 0.0, step=-0.0004)
+        piece(name + "BShoulders", curve([(-0.29, 1.02), (-0.27, 1.11), (-0.16, 1.155), (0.0, 1.165), (0.16, 1.155), (0.27, 1.11), (0.29, 1.02)], 5), 0.001, robe_l, P)
+        piece(name + "BTurban", ell(0.0, 1.16, 0.12, 0.055), 0.0015, wrap, P)
+        piece(name + "BTurbanBand", curve([(-0.1, 1.15), (0.0, 1.185), (0.1, 1.16), (0.09, 1.145), (0.0, 1.168), (-0.095, 1.137)], 3), 0.0012, wd, P)
+        back = curve([(-0.25, 0.86), (-0.272, 0.96), (-0.25, 1.04), (-0.15, 1.085), (0.0, 1.095), (0.15, 1.085), (0.25, 1.04), (0.272, 0.96), (0.25, 0.86)], 5)
+        layered(name + "BBack", [(back, robe), (curve([(-0.262, 0.93), (0.0, 0.95), (0.262, 0.93), (0.262, 0.975), (0.0, 0.995), (-0.262, 0.975)], 3), belt),
+                                 (fold(0.0, 1.085, 0.0, 0.86, 0.008, 0.006), robe_d), (fold(-0.12, 1.06, -0.15, 0.87, 0.003, 0.008, -0.01), fold_c),
+                                 (fold(0.12, 1.06, 0.15, 0.87, 0.003, 0.008, 0.01), fold_c),
+                                 (curve([(-0.2, 1.06), (0.0, 1.085), (0.2, 1.06), (0.15, 1.075), (0.0, 1.09), (-0.15, 1.075)], 3), robe_l)], P, -0.003, step=-0.0004)
+        # --- sujud: kneeling, forehead on the ground: the robe in a mound over the hips, the soles of the feet toward us, elbows off the ground
+        P = self.p["prost"]
+        for sd in (-1, 1):
+            piece(name + f"PElbow{sd}", curve([(sd * 0.24, 0.05), (sd * 0.37, 0.07), (sd * 0.41, 0.15), (sd * 0.36, 0.22), (sd * 0.26, 0.22)], 4), 0.006, fold_c, P)
+        mound = curve([(-0.3, 0.02), (-0.325, 0.2), (-0.295, 0.42), (-0.22, 0.575), (-0.1, 0.655), (0.0, 0.67), (0.1, 0.655), (0.22, 0.575),
+                       (0.295, 0.42), (0.325, 0.2), (0.3, 0.02)], 6)
+        layered(name + "PRobe", [(mound, robe), (curve([(-0.31, 0.02), (0.31, 0.02), (0.32, 0.1), (0.0, 0.085), (-0.32, 0.1)], 3), shade),
+                                 (curve([(-0.24, 0.53), (-0.1, 0.6), (0.0, 0.612), (0.1, 0.6), (0.24, 0.53), (0.255, 0.565), (0.1, 0.64), (0.0, 0.652),
+                                         (-0.1, 0.64), (-0.255, 0.565)], 3), belt),
+                                 (fold(0.0, 0.6, 0.0, 0.14, 0.006, 0.01), robe_d),
+                                 (fold(-0.15, 0.55, -0.24, 0.1, 0.004, 0.016, -0.02), fold_c), (fold(0.15, 0.55, 0.24, 0.1, 0.004, 0.016, 0.02), fold_c),
+                                 (fold(-0.12, 0.56, -0.18, 0.12, 0.002, 0.006, -0.02), robe_l), (fold(0.12, 0.56, 0.18, 0.12, 0.002, 0.006, 0.02), robe_l)],
+                P, 0.0, step=-0.0004)
+        for sd in (-1, 1):                                   # toes tucked under, soles and heels facing back
+            layered(name + f"PSole{sd}", [(ell(sd * 0.095, 0.075, 0.048, 0.078), sole), (ell(sd * 0.095, 0.13, 0.042, 0.03), skin),
+                                          (ell(sd * 0.095, 0.06, 0.03, 0.045), flat(_hexf(pal["skin"], 0.75)))], P, -0.01)
         sm, _ = soft_glow("#2A140A", 0.0, name + "Shadow", power=1.2, alpha=0.4)
         self.shadow = card(name + "Shadow", 0.8, 1.2, (loc[0], loc[1] + 0.3, 0.012), sm, upright=False)
 
-    def pose(self, t, kind):
-        """qiyam (standing), ruku (bowing, back level), sujud (forehead to the ground)"""
-        hip_z, low_z, bow = {"qiyam": (HIP, 1.0, 0.0), "ruku": (HIP - 0.04, 0.95, -84.0), "sujud": (0.42, 0.45, -118.0)}[kind]
-        self.low.scale = (1, 1, low_z)
-        self.hip.location = (0, 0, hip_z)
-        self.hip.rotation_euler = (math.radians(bow), 0, 0)
-        self.low.keyframe_insert("scale", frame=L(q(t)))
-        self.hip.keyframe_insert("location", frame=L(q(t)))
-        self.hip.keyframe_insert("rotation_euler", frame=L(q(t)))
+    def act(self, lead):
+        """the timeline of one rak'a's movements in this shot; windows per drawing, and a squash/settle as each hands over"""
+        g = lambda t: t + lead
+        S, B, Pr = self.p["stand"], self.p["bow"], self.p["prost"]
+
+        def k(pv, keys):
+            for t, sz in keys:
+                pv.scale = (1, 1, sz)
+                pv.keyframe_insert("scale", frame=L(q(t)))
+        k(S, [(26.3, 1.0), (g(27.15), 1.0), (g(27.3), 0.8), (g(28.05), 0.8), (g(28.2), 1.0), (g(28.38), 1.0), (g(28.48), 0.8)])
+        k(B, [(g(27.3), 1.18), (g(27.45), 1.0), (g(27.95), 1.0), (g(28.05), 1.16), (g(28.48), 1.1), (g(28.6), 0.72)])
+        k(Pr, [(g(28.6), 1.28), (g(28.75), 1.0)])
+        window(S, [(26.3, g(27.3)), (g(28.05), g(28.48))])
+        window(B, [(g(27.3), g(28.05)), (g(28.48), g(28.6))])
+        window(Pr, [(g(28.6), 29.0)])
+        WIN[self.shadow] = [(26.3, 29.0)]
 
 
 WORSHIP = []
@@ -1360,7 +1397,7 @@ for r_, y_ in enumerate((46.6, 47.6)):
     for c_ in range(7):
         x_ = PRAY_X + (c_ - 3) * 0.65
         WORSHIP.append((Worshipper(f"Pray{r_}_{c_}", (x_, y_, 0), TOWN[(c_ + 2 * r_) % 5],
-                                   beard=("#2B1A12", "#3A2618", "#8A8278")[(c_ + r_) % 3]), 0.0))
+                                   beard=("#2B1A12", "#3A2618", "#8A8278")[(c_ + r_) % 3]), (0.0, 0.034, 0.0, 0.067, 0.034, 0.0, 0.034)[(c_ + 3 * r_) % 7]))
 WORSHIP.append((Worshipper("Imam", (PRAY_X, 48.7, 0), dict(robe="#E9E2D2", robe_d="#CFC6B2", wrap="#F4F1EA", wrap_d="#DAD3C4",
                                                           skin="#86563A", skin_d="#5C3A26", sandal="#33261C", belt="#B9AE96"), beard="#2B1A12"), -0.08))
 PRAY_MATS = []
@@ -1501,7 +1538,7 @@ SHOTS = [
     (20.80, "door", (-0.2, -1.4, 1.5), (0.0, -1.1, 1.5), (1.25, 0.9, 1.45), (1.25, 0.9, 1.45), 35),    # Yes
     (22.60, "door", (0.3, 0.5, 1.45), (0.25, 0.85, 1.45), (0, 3.25, 1.4), (0, 3.25, 1.42), 35),        # he listens
     (24.90, "door", (0.45, -0.6, 1.55), (0.55, -0.4, 1.55), (1.25, 0.9, 1.5), (1.2, 0.9, 1.5), 35),    # go to such and such a land
-    (26.30, "road", (-2.0, 41.6, 1.4), (-2.2, 43.2, 3.4), (-2.6, 48.2, 0.8), (-1.2, 56, 1.8), 28),                           # the good land
+    (26.30, "road", (-2.0, 41.6, 1.4), (-2.3, 42.6, 2.9), (-2.6, 48.2, 0.8), (-1.8, 53, 0.6), 28),                           # the good land
     (29.00, "door", (0.7, -0.5, 1.5), (0.75, -0.3, 1.5), (1.25, 0.9, 1.5), (1.25, 0.9, 1.5), 35),      # never go back
     (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
@@ -1660,10 +1697,7 @@ for i_, (p_, t_) in enumerate(((TA[0], 7.85), (TA[1], 8.0), (TA[2], None), (TB[0
     p_.talk(t_ + 0.1, t_ + 0.7, gain=0.0)
 # the good land at prayer: standing, bowing, rising, prostrating; the imam leads a breath ahead
 for w_, lead in WORSHIP:
-    for t_, k_ in ((26.3, "qiyam"), (27.15, "qiyam"), (27.45, "ruku"), (27.95, "ruku"), (28.2, "qiyam"), (28.4, "qiyam"), (28.75, "sujud"), (29.1, "sujud")):
-        w_.pose(t_ + lead, k_)
-    window(w_.root, [(26.3, 29.0)])
-    WIN[w_.shadow] = [(26.3, 29.0)]
+    w_.act(lead)
 for m_ in PRAY_MATS:
     WIN[m_] = [(26.3, 29.0)]
 K_WALK.walk(33.3, 35.55, (0, -3.0, 0), (0, -0.8, 0))           # he falls where the fallen man lies
