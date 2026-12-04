@@ -1023,7 +1023,7 @@ def lying_shapes_profile(pal, mats):
         sh += [(curve([(-0.76 + o, 0.13), (-0.79 + o, 0.06), (-0.87 + o, 0.012), (-0.95 + o, 0.006), (-0.94 + o, 0.035), (-0.86 + o, 0.1),
                        (-0.8 + o, 0.15)], 4), col),
                (curve([(-0.8 + o, 0.15), (-0.86 + o, 0.1), (-0.94 + o, 0.035), (-0.955 + o, 0.045), (-0.875 + o, 0.12), (-0.815 + o, 0.17)], 3), so)]
-    sh += lie_sleeve(0.45, 0.24, 1.08, 0.07, 0.07, 0.065, m["far"], m["far_c"]) + lie_hand(1.1, 0.065, math.radians(90), m["far_sk"], m, False)
+    sh += lie_sleeve(0.45, 0.24, 1.36, 0.1, 0.07, 0.062, m["far"], m["far_c"]) + lie_hand(1.385, 0.098, math.radians(93), m["skin_d"], m, True)   # reaching for the town
     sh.append((curve([(-0.8, 0.012), (-0.83, 0.09), (-0.78, 0.175), (-0.6, 0.165), (-0.4, 0.2), (-0.2, 0.28), (-0.06, 0.262), (0.05, 0.235),
                       (0.2, 0.275), (0.38, 0.31), (0.52, 0.3), (0.6, 0.24), (0.6, 0.06), (0.45, 0.008), (0.0, 0.0), (-0.45, 0.0)], 5), m["robe"]))
     for x0, ztop in ((-0.56, 0.17), (-0.32, 0.22), (0.18, 0.27), (0.36, 0.3)):
@@ -1244,7 +1244,7 @@ def palm(name, loc, hgt, lean):
         piece(name + f"Frond{j}", pts + back, -0.01 - 0.002 * j, FROND, root)
     return root
 for i, (x, y, h, ln) in enumerate(((-5.2, -3.0, 5.6, 1), (4.6, 4.0, 6.4, -1), (6.6, 7.5, 5.2, -1), (-6.4, 22, 6.0, 1),
-                                   (5.8, 30, 6.8, -1), (-4.8, 44, 5.4, 1), (8.0, -14, 6.0, -1), (-7.5, -20, 5.0, 1))):
+                                   (5.8, 30, 6.8, -1), (-8.2, 44, 5.4, 1), (8.0, -14, 6.0, -1), (-7.5, -20, 5.0, 1))):
     palm(f"Palm{i}", (x, y, 0), h, ln * 0.6)
 for i in range(14):
     side = random.choice((-1, 1))
@@ -1284,6 +1284,93 @@ for i in range(11):
     ray.parent = SPIN
     ray.rotation_euler = (0, math.radians(i * 360 / 11 + random.uniform(-12, 12)), 0)
 kit.key(SPIN, "rotation_euler", [(L(1), (0, 0, 0)), (L(q(61)), (0, math.radians(14), 0))], ease="linear")
+
+# --- the people he asked on the road (they point him on), and the people of the good land at prayer
+TOWN = [dict(robe="#6B5A45", robe_d="#55473A", wrap="#EDE6D6", wrap_d="#D6CDBD", skin="#8E5E3E", skin_d="#62402A", sandal="#3A2A20", belt="#3A3026"),
+        dict(robe="#4A5A3A", robe_d="#3A472E", wrap="#E8DFC9", wrap_d="#CFC4AC", skin="#7A4E32", skin_d="#553522", sandal="#2E241C", belt="#2E3824"),
+        dict(robe="#7A6A58", robe_d="#625446", wrap="#F2EEE6", wrap_d="#DCD5C8", skin="#9A6A48", skin_d="#6A4630", sandal="#3A2A20", belt="#4A3A2C"),
+        dict(robe="#5C4A3A", robe_d="#4A3B2E", wrap="#E6D9C0", wrap_d="#CDBFA4", skin="#86563A", skin_d="#5C3A26", sandal="#33261C", belt="#2E241C"),
+        dict(robe="#3E4A5A", robe_d="#313B48", wrap="#EEE8DC", wrap_d="#D4CCBE", skin="#7E5236", skin_d="#583822", sandal="#2A2420", belt="#262E3A")]
+TA = [Person("TownA0", (-1.05, -5.75, 0), TOWN[0], yaw=-40, turban=True, beard="#2B1A12", short_beard=True),
+      Person("TownA1", (-1.6, -5.2, 0), TOWN[1], yaw=-48, turban=True, beard="#8A8278"),
+      Person("TownA2", (-1.85, -6.3, 0), TOWN[2], yaw=-22, turban=True, beard="#3A2618", short_beard=True)]
+TB = [Person("TownB0", (-0.95, -6.95, 0), TOWN[3], yaw=-40, turban=True, beard="#2B1A12", short_beard=True),
+      Person("TownB1", (-1.5, -6.45, 0), TOWN[4], yaw=-46, turban=True, beard="#B8B0A4")]
+
+HIP = 0.85
+
+
+def above(pts, z0):
+    return clip(pts, lambda x, z: z - z0)
+
+
+class Worshipper:
+    """a man at prayer seen from behind (the camera is behind the rows). A fixed card, not turned to the camera: the lower robe on
+    the root, the upper body on a hip pivot that bows forward (rotation about X) for ruku and folds down for sujud."""
+
+    def __init__(self, name, loc, pal, beard="#2B1A12"):
+        self.root = kit.empty(loc, name)
+        self.low = pivot(name + "Low", (0, 0, 0), self.root)
+        self.hip = pivot(name + "Hip", (0, 0, HIP), self.root)
+        robe = tex_mat(pal["robe"], var=0.05, scale=7.0, grime=0.28)
+        robe_l, fold_c, robe_d = flat(_hexf(pal["robe"], 1.12)), flat(_hexf(pal["robe"], 0.84)), flat(pal["robe_d"])
+        skin, skin_d, wrap, wd = flat(pal["skin"]), flat(pal["skin_d"]), flat(pal["wrap"]), flat(pal["wrap_d"])
+        for k_, x_ in enumerate((-0.1, 0.1)):
+            layered(name + f"Heel{k_}", heel_shapes(x_, skin, flat("#3A281C"), flat(pal["sandal"])), self.low, 0.02)
+        piece(name + "RobeLow", below(ROBE_DRAPE, HIP + 0.01), 0.0, robe, self.low)
+        lowf = [(below(ROBE_DRAPE, 0.2), fold_c)]
+        for x0, x1, w, b in ((-0.16, -0.24, 0.026, -0.012), (-0.07, -0.1, 0.022, 0.0), (0.06, 0.1, 0.024, 0.012), (0.16, 0.235, 0.022, 0.012)):
+            lowf += [(fold(x0, 0.8, x1, 0.15, 0.008, w, b), fold_c), (fold(x0 + 0.034, 0.79, x1 + 0.04, 0.16, 0.003, w * 0.4, b), robe_l)]
+        layered(name + "LowDrape", lowf, self.low, -0.002, step=-0.0004)
+        up = lambda pts: [(x, z - HIP) for x, z in pts]
+        # shoulders a little wider at the elbows: hands folded in front, elbows out at the sides
+        piece(name + "RobeUp", up(above(ROBE_DRAPE, HIP - 0.04)), 0.0, robe, self.hip)
+        upf = [(up(fold(-0.1, 1.4, -0.13, 0.9, 0.012, 0.004, -0.01)), fold_c), (up(fold(0.1, 1.4, 0.13, 0.9, 0.012, 0.004, 0.01)), fold_c),
+               (up(fold(0.0, 1.43, 0.0, 0.88, 0.005, 0.006)), robe_d),
+               (up(curve([(-0.24, 0.79), (0.0, 0.775), (0.24, 0.79), (0.242, 0.875), (0.0, 0.865), (-0.242, 0.875)], 3)), flat(pal["belt"]))]
+        for sd in (-1, 1):
+            upf.append((up(curve([(sd * 0.2, 1.36), (sd * 0.275, 1.25), (sd * 0.3, 1.1), (sd * 0.27, 1.02), (sd * 0.22, 1.06), (sd * 0.22, 1.3)], 4)), robe))
+            upf.append((up(fold(sd * 0.255, 1.3, sd * 0.28, 1.06, 0.004, 0.008, sd * 0.01)), fold_c))
+        layered(name + "UpDrape", upf, self.hip, -0.002, step=-0.0004)
+        H = pivot(name + "Head", (0, -0.01, 1.6 - HIP), self.hip)
+        layered(name + "HeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
+                                    (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
+                                    (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
+                                    (NAPE_HAIR, flat(beard)), (TURBAN_BACK, wrap)]
+                + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal["wrap_d"], 0.92))) for b in TURBAN_BANDS]
+                + [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)], H, -0.004)
+        sm, _ = soft_glow("#2A140A", 0.0, name + "Shadow", power=1.2, alpha=0.4)
+        self.shadow = card(name + "Shadow", 0.8, 1.2, (loc[0], loc[1] + 0.3, 0.012), sm, upright=False)
+
+    def pose(self, t, kind):
+        """qiyam (standing), ruku (bowing, back level), sujud (forehead to the ground)"""
+        hip_z, low_z, bow = {"qiyam": (HIP, 1.0, 0.0), "ruku": (HIP - 0.04, 0.95, -84.0), "sujud": (0.42, 0.45, -118.0)}[kind]
+        self.low.scale = (1, 1, low_z)
+        self.hip.location = (0, 0, hip_z)
+        self.hip.rotation_euler = (math.radians(bow), 0, 0)
+        self.low.keyframe_insert("scale", frame=L(q(t)))
+        self.hip.keyframe_insert("location", frame=L(q(t)))
+        self.hip.keyframe_insert("rotation_euler", frame=L(q(t)))
+
+
+WORSHIP = []
+MAT_COLS = ("#7A2E2A", "#2F4A3A", "#6A4A2A", "#5A2A3A", "#3A4A5E")
+PRAY_X = -2.6
+for r_, y_ in enumerate((46.6, 47.6)):
+    for c_ in range(7):
+        x_ = PRAY_X + (c_ - 3) * 0.65
+        WORSHIP.append((Worshipper(f"Pray{r_}_{c_}", (x_, y_, 0), TOWN[(c_ + 2 * r_) % 5],
+                                   beard=("#2B1A12", "#3A2618", "#8A8278")[(c_ + r_) % 3]), 0.0))
+WORSHIP.append((Worshipper("Imam", (PRAY_X, 48.7, 0), dict(robe="#E9E2D2", robe_d="#CFC6B2", wrap="#F4F1EA", wrap_d="#DAD3C4",
+                                                          skin="#86563A", skin_d="#5C3A26", sandal="#33261C", belt="#B9AE96"), beard="#2B1A12"), -0.08))
+PRAY_MATS = []
+for w_, lead in WORSHIP:
+    x_, y_ = w_.root.location[0], w_.root.location[1]
+    m_ = ground_poly(w_.root.name + "Mat", [(x_ - 0.27, y_ - 0.3), (x_ + 0.27, y_ - 0.3), (x_ + 0.27, y_ + 0.85), (x_ - 0.27, y_ + 0.85)], 0.012,
+                     flat(MAT_COLS[int(abs(x_ * 7 + y_)) % 5]))
+    b_ = ground_poly(w_.root.name + "MatBand", [(x_ - 0.27, y_ - 0.22), (x_ + 0.27, y_ - 0.22), (x_ + 0.27, y_ - 0.16), (x_ - 0.27, y_ - 0.16)], 0.014,
+                     flat("#D8C08A"))
+    PRAY_MATS += [m_, b_]
 close_set("road")
 
 # ================================================================ SET 2: the monk's hut, inside (origin 300, 0, 0)
@@ -1396,8 +1483,8 @@ close_set("map")
 # (t0, set, cam_from, cam_to, aim_from, aim_to, lens)   positions relative to the set origin
 R, RM, D, MP = (0, 0, 0), (X2, 0, 0), (X3, 0, 0), (X4, 0, 0)
 SHOTS = [
-    (0.00, "road", (0.5, -7.6, 4.6), (0.35, -6.3, 3.9), (0, 2.2, 0.9), (0, 1.8, 0.8), 35),
-    (1.60, "road", (-0.9, -3.6, 2.7), (-0.7, -3.0, 2.4), (0.15, 0.7, 0.5), (0.15, 0.7, 0.5), 35),
+    (0.00, "road", (1.8, -4.6, 2.6), (1.6, -4.0, 2.3), (-0.2, 3.5, 0.5), (-0.2, 3.2, 0.45), 35),
+    (1.60, "road", (1.4, -3.2, 2.4), (1.2, -2.7, 2.1), (-0.1, 0.9, 0.45), (-0.1, 0.9, 0.45), 35),
     (3.00, "road", (2.6, -2.6, 0.9), (2.2, -2.15, 0.82), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),
     (4.50, "road", (0.75, -11.6, 0.55), (0.5, -10.2, 0.75), (0.2, -8, 1.35), (0.2, -8, 1.4), 35),         # 99: he stands, backlit
     (6.55, "road", (3.0, -8.4, 1.1), (3.0, -6.6, 1.15), (0, -7.8, 1.0), (0, -6.0, 1.0), 35),           # walking, asking
@@ -1408,13 +1495,13 @@ SHOTS = [
     (13.30, "room", (0.2, -2.0, 1.35), (0.3, -1.7, 1.3), (0.85, 1.55, 1.22), (0.85, 1.55, 1.22), 35),      # the monk said
     (14.40, "room", (0.78, -0.4, 1.45), (0.8, -0.25, 1.45), (0.95, 1.55, 1.43), (0.95, 1.55, 1.43), 35),   # NO
     (15.00, "room", (0.32, -0.5, 0.98), (0.33, -0.36, 0.95), (0.25, 0.5, 1.02), (0.25, 0.5, 1.0), 35), # candle, shadow, out
-    (17.50, "road", (2.4, -8.4, 0.75), (2.4, -7.1, 0.75), (0, -8.0, 1.0), (0, -6.7, 1.0), 35),         # still asking
+    (17.50, "road", (2.7, -8.7, 0.8), (2.7, -7.7, 0.8), (0, -8.0, 1.0), (-0.5, -6.85, 1.05), 35),         # still asking
     (18.60, "road", (1.3, -6.75, 0.28), (1.3, -6.05, 0.28), (0, -6.45, 0.22), (0, -5.85, 0.22), 35),   # feet
     (19.60, "door", (-0.6, -2.6, 1.3), (-0.4, -2.0, 1.3), (0, 3, 1.3), (0, 3, 1.3), 35),               # the scholar's doorway
     (20.80, "door", (-0.2, -1.4, 1.5), (0.0, -1.1, 1.5), (1.25, 0.9, 1.45), (1.25, 0.9, 1.45), 35),    # Yes
     (22.60, "door", (0.3, 0.5, 1.45), (0.25, 0.85, 1.45), (0, 3.25, 1.4), (0, 3.25, 1.42), 35),        # he listens
     (24.90, "door", (0.45, -0.6, 1.55), (0.55, -0.4, 1.55), (1.25, 0.9, 1.5), (1.2, 0.9, 1.5), 35),    # go to such and such a land
-    (26.30, "road", (0.5, 39.6, 0.8), (0.3, 45.0, 4.2), (0, 70, 2.0), (0, 70, 3.2), 22),                           # the good land
+    (26.30, "road", (-2.0, 41.6, 1.4), (-2.2, 43.2, 3.4), (-2.6, 48.2, 0.8), (-1.2, 56, 1.8), 28),                           # the good land
     (29.00, "door", (0.7, -0.5, 1.5), (0.75, -0.3, 1.5), (1.25, 0.9, 1.5), (1.25, 0.9, 1.5), 35),      # never go back
     (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
@@ -1424,14 +1511,14 @@ SHOTS = [
     (37.24, "road", (2.6, -2.6, 0.9), (2.25, -2.2, 0.85), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),    # angels of mercy
     (39.60, "road", (0.9, -1.35, 0.55), (0.78, -1.15, 0.5), (0.0, 0.1, 0.25), (0.0, 0.1, 0.25), 35),   # his heart
     (41.60, "road", (-2.6, -2.6, 0.9), (-2.25, -2.2, 0.85), (0.7, 1.1, 1.0), (0.7, 1.1, 1.05), 35),    # angels of punishment
-    (43.50, "road", (0.4, -6.8, 4.2), (0.3, -5.9, 3.7), (0, 1.5, 0.6), (0, 1.5, 0.6), 35),             # never a good deed
-    (45.40, "road", (0.2, -5.6, 0.6), (0.2, -5.0, 0.7), (0, 2.6, 3.6), (0, 2.6, 1.5), 35),             # an angel came
+    (43.50, "road", (2.4, -5.8, 3.6), (2.1, -5.0, 3.2), (-0.2, 2.0, 0.5), (-0.2, 2.0, 0.5), 35),             # never a good deed
+    (45.40, "road", (1.6, -5.4, 0.6), (1.4, -4.8, 0.7), (0, 2.6, 3.6), (0, 2.6, 1.5), 35),             # an angel came
     (48.40, "map", (0, -1.4, 12.0), (0, -1.1, 10.8), (0, 0, 0), (0, 0, 0), 35),                         # measure
     (50.40, "map", (0.3, -0.9, 5.2), (0.3, -0.7, 4.5), (0, 0.2, 0), (0, 0.2, 0), 35),                  # whichever he is closer to
     (52.50, "map", (0, -1.6, 7.0), (0, -1.2, 6.0), (0, -0.2, 0), (0, -0.1, 0), 35),          # they measured
     (53.80, "map", (0.1, 0.2, 2.6), (0.1, 0.5, 1.9), (0.05, 1.0, 0), (0.05, 1.0, 0), 35),             # closer
     (55.60, "road", (1.6, -2.8, 1.3), (1.2, -2.2, 1.1), (-0.2, 0.5, 0.6), (-0.2, 0.5, 0.7), 35),       # mercy took him
-    (56.95, "road", (0.8, -9.8, 5.8), (0.5, -7.6, 4.6), (0, 2.6, 1.0), (0, 2.2, 0.9), 35),             # what's stopping you (loops to frame 1)
+    (56.95, "road", (2.6, -7.6, 4.2), (1.8, -4.6, 2.6), (-0.2, 3.8, 0.6), (-0.2, 3.5, 0.5), 35),             # what's stopping you (loops to frame 1)
 ]
 END_T = 60.27
 ORBIT = {33.30: -70, 0.00: 14, 3.00: -16, 8.10: 45, 22.60: 28, 26.30: -18, 34.40: 40, 36.10: 70, 37.24: 22, 41.60: -22, 43.50: 18,
@@ -1546,8 +1633,39 @@ K_STAND.head_keys([(4.5, 0, 0, 0), (5.6, 0, -0.012, -4), (6.5, 0, -0.012, -4)])
 # the walker: three walks, then the fall
 K_WALK.window([(6.55, 9.2), (17.5, 19.6), (33.3, 36.1)])
 K_WALK.force = [(35.5, 36.2, "side")]
-K_WALK.walk(6.55, 9.2, (0, -7.8, 0), (0, -4.4, 0))
-K_WALK.walk(17.5, 19.6, (0, -8.0, 0), (0, -5.6, 0))
+# he stops by people on the road and asks; they point him on up the road (to the monk, and later to the scholar)
+K_WALK.walk(6.55, 7.65, (0, -7.8, 0), (0, -6.6, 0))
+K_WALK.walk(8.75, 9.2, (0, -6.6, 0), (0, -6.05, 0))
+K_WALK.walk(17.5, 17.9, (0, -8.2, 0), (0, -7.7, 0))
+K_WALK.walk(18.55, 19.6, (0, -7.7, 0), (0, -6.0, 0), period=0.56)
+for a_, b_ in ((7.65, 8.75), (17.9, 18.55)):
+    K_WALK.stand_feet(q(a_ + 0.04)); K_WALK.stand_feet(q(b_ - 0.04))
+    K_WALK.arm(0, [(a_ + 0.05, 4), (b_ - 0.05, 4)]); K_WALK.arm(1, [(a_ + 0.05, 4), (b_ - 0.05, 4)])
+    K_WALK.elbow(0, [(a_ + 0.05, -5), (b_ - 0.05, -5)])
+    K_WALK.elbow(1, [(a_ + 0.05, -5), (a_ + 0.3, 42), (b_ - 0.25, 38), (b_ - 0.05, -5)])   # an open, asking hand
+    K_WALK.head_keys([(a_, 0, 0, 0), (a_ + 0.3, 0, 0.012, 3), (b_ - 0.15, 0, 0.012, 3), (b_ + 0.05, 0, 0, 0)])
+K_WALK.talk(7.6, 8.6)
+for i_, (p_, t_) in enumerate(((TA[0], 7.85), (TA[1], 8.0), (TA[2], None), (TB[0], 18.0), (TB[1], 18.12))):
+    w0, w1 = ((6.55, 9.2) if i_ < 3 else (17.5, 19.6))
+    p_.window([(w0, w1)])
+    p_.breathe(w0, w1)
+    p_.arm(0, [(w0, 4), (w1, 4)])
+    if t_ is None:                                  # he only watches, then turns his head up the road
+        p_.arm(1, [(w0, 4), (w1, 4)])
+        p_.head_keys([(w0, 0, 0, 0), (8.0, 0, 0, 0), (8.3, 0.012, 0, -5), (w1, 0.012, 0, -5)])
+        continue
+    p_.arm(1, [(w0, 4), (t_, 4), (t_ + 0.25, 74), (t_ + 0.4, 71), (w1, 70)])
+    p_.elbow(1, [(w0, -5), (t_, -5), (t_ + 0.25, 4), (w1, 2)])
+    p_.head_keys([(w0, 0, 0, 0), (t_, 0, 0, 0), (t_ + 0.3, 0.012, 0, -6), (t_ + 0.65, 0.012, -0.01, -6), (t_ + 0.9, 0.012, 0, -6)])
+    p_.talk(t_ + 0.1, t_ + 0.7, gain=0.0)
+# the good land at prayer: standing, bowing, rising, prostrating; the imam leads a breath ahead
+for w_, lead in WORSHIP:
+    for t_, k_ in ((26.3, "qiyam"), (27.15, "qiyam"), (27.45, "ruku"), (27.95, "ruku"), (28.2, "qiyam"), (28.4, "qiyam"), (28.75, "sujud"), (29.1, "sujud")):
+        w_.pose(t_ + lead, k_)
+    window(w_.root, [(26.3, 29.0)])
+    WIN[w_.shadow] = [(26.3, 29.0)]
+for m_ in PRAY_MATS:
+    WIN[m_] = [(26.3, 29.0)]
 K_WALK.walk(33.3, 35.55, (0, -3.0, 0), (0, -0.8, 0))           # he falls where the fallen man lies
 for fr in run(35.55, 36.1):                       # death came to him: he sinks and falls forward (no violence, no wound)
     u = smooth((T(fr) - 35.6) / 0.42)
@@ -1702,7 +1820,7 @@ for fr in range(A0, A1 + 1):
     cx_, cy_, cz_ = (CAMPOS[fr][i_] - K_LIE.loc[i_] for i_ in range(3))
     hz_ = math.hypot(cx_, cy_) or 1e-6
     elev_ = math.degrees(math.atan2(cz_, hz_))
-    lseq[fr] = "top" if elev_ >= 55 or abs(cx_) / hz_ < 0.5 else ("px" if cx_ > 0 else "nx")
+    lseq[fr] = "px" if cx_ > 0 else "nx"                  # always lying on his side, seen in profile
 for i_ in range(len(SHOTS)):                      # he lies still: one drawing for a whole shot (the one at its middle)
     fs_ = [f for f in range(SF[i_], SF[i_ + 1]) if f in lseq]
     if fs_:
@@ -1724,7 +1842,7 @@ for key_, base_ in (("px", 0.0), ("nx", 180.0)):          # each profile card sw
             continue
         az_ = math.degrees(math.atan2(CAMPOS[fr][1] - K_LIE.loc[1], CAMPOS[fr][0] - K_LIE.loc[0]))
         dz_ = (az_ - base_ + 180) % 360 - 180
-        root_.rotation_euler = (0, 0, math.radians(base_ + max(-55.0, min(55.0, dz_)) + 90))
+        root_.rotation_euler = (0, 0, math.radians(base_ + max(-40.0, min(40.0, dz_)) + 90))
         root_.keyframe_insert("rotation_euler", frame=L(fr))
 VIEW_LOG["Fallen"] = {k: [(round(a0, 2), round(a1, 2)) for a0, a1 in w] for k, w in lw.items()}
 for k, r in K_LIE.v.items():
