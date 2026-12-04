@@ -1094,9 +1094,11 @@ class Fallen:
                  wrap_d=flat(pal["wrap_d"]), belt=flat(pal["belt"]), beard=flat("#2B1A12"), sole=flat("#3A281C"), sole_far=flat("#2A1C14"),
                  sandal=flat(pal["sandal"]))
         self.v = {}
-        top = kit.empty((loc[0], loc[1], 0.016), name + "Top")
-        top.rotation_euler = (math.radians(-90), 0, 0)
-        layered(name + "TopBody", lying_shapes_top(pal, m), top, 0.0, step=-0.0008)
+        top = kit.empty((loc[0], loc[1] - 0.9, 0.016), name + "Top")          # pivot at his feet
+        self.lean = pivot(name + "TopLean", (0, 0, 0), top)
+        body = pivot(name + "TopBody", (0, 0.9, 0), self.lean)
+        body.rotation_euler = (math.radians(-90), 0, 0)
+        layered(name + "TopBody", lying_shapes_top(pal, m), body, 0.0, step=-0.0008)
         self.v["top"] = top
         prof = lying_shapes_profile(pal, m)
         for key, yaw, mx in (("px", 90, 1), ("nx", -90, -1)):
@@ -1412,7 +1414,7 @@ SHOTS = [
     (20.80, "door", (-0.2, -1.4, 1.5), (0.0, -1.1, 1.5), (1.25, 0.9, 1.45), (1.25, 0.9, 1.45), 35),    # Yes
     (22.60, "door", (0.3, 0.5, 1.45), (0.25, 0.85, 1.45), (0, 3.25, 1.4), (0, 3.25, 1.42), 35),        # he listens
     (24.90, "door", (0.45, -0.6, 1.55), (0.55, -0.4, 1.55), (1.25, 0.9, 1.5), (1.2, 0.9, 1.5), 35),    # go to such and such a land
-    (26.30, "road", (0.5, 37.0, 0.7), (0.3, 44.0, 4.2), (0, 70, 2.0), (0, 70, 3.2), 22),                           # the good land
+    (26.30, "road", (0.5, 39.6, 0.8), (0.3, 45.0, 4.2), (0, 70, 2.0), (0, 70, 3.2), 22),                           # the good land
     (29.00, "door", (0.7, -0.5, 1.5), (0.75, -0.3, 1.5), (1.25, 0.9, 1.5), (1.25, 0.9, 1.5), 35),      # never go back
     (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
@@ -1700,7 +1702,7 @@ for fr in range(A0, A1 + 1):
     cx_, cy_, cz_ = (CAMPOS[fr][i_] - K_LIE.loc[i_] for i_ in range(3))
     hz_ = math.hypot(cx_, cy_) or 1e-6
     elev_ = math.degrees(math.atan2(cz_, hz_))
-    lseq[fr] = "top" if elev_ >= 55 else ("px" if cx_ > 0 else "nx")
+    lseq[fr] = "top" if elev_ >= 55 or abs(cx_) / hz_ < 0.5 else ("px" if cx_ > 0 else "nx")
 for i_ in range(len(SHOTS)):                      # he lies still: one drawing for a whole shot (the one at its middle)
     fs_ = [f for f in range(SF[i_], SF[i_ + 1]) if f in lseq]
     if fs_:
@@ -1708,6 +1710,13 @@ for i_ in range(len(SHOTS)):                      # he lies still: one drawing f
         for f in fs_:
             lseq[f] = k_
 lw = runs(lseq)
+for fr in range(A0, A1 + 1):                            # lean the drawing from above up toward a low camera (none when overhead)
+    if fr not in CAMPOS:
+        continue
+    cx_, cy_, cz_ = (CAMPOS[fr][i_] - K_LIE.loc[i_] for i_ in range(3))
+    elev_ = math.degrees(math.atan2(cz_, math.hypot(cx_, cy_)))
+    K_LIE.lean.rotation_euler = (math.radians(max(0.0, min(55.0, 78.0 - elev_))), 0, 0)
+    K_LIE.lean.keyframe_insert("rotation_euler", frame=L(fr))
 for key_, base_ in (("px", 0.0), ("nx", 180.0)):          # each profile card swings up to 55 degrees toward the camera (never edge-on)
     root_ = K_LIE.v[key_]
     for fr in range(A0, A1 + 1):
