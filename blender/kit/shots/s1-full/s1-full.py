@@ -1108,7 +1108,7 @@ class Fallen:
             tilt = pivot(name + key + "Tilt", (0, 0, 0), root)
             con = tilt.constraints.new("LOCKED_TRACK")
             con.target, con.lock_axis, con.track_axis = CAM, "LOCK_X", "TRACK_NEGATIVE_Y"
-            con.influence = 0.35
+            con.influence = 0.0                       # no leaning after the camera: he stays flat on the ground
             layered(name + key + "Body", prof, tilt, 0.0, step=-0.0008)
             self.v[key] = root
         sm, _ = soft_glow("#3A1E0E", 0.0, name + "Shadow", power=1.1, alpha=0.5)
@@ -1547,8 +1547,8 @@ SHOTS = [
     (36.10, "road", (1.2, -3.2, 2.6), (1.0, -2.7, 2.25), (0.1, 0.1, 0.2), (0.1, 0.1, 0.2), 35),        # FREEZE
     (37.24, "road", (2.6, -2.6, 0.9), (2.25, -2.2, 0.85), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),    # angels of mercy
     (39.60, "road", (0.9, -1.35, 0.55), (0.78, -1.15, 0.5), (0.0, 0.1, 0.25), (0.0, 0.1, 0.25), 35),   # his heart
-    (41.60, "road", (-2.6, -2.6, 0.9), (-2.25, -2.2, 0.85), (0.7, 1.1, 1.0), (0.7, 1.1, 1.05), 35),    # angels of punishment
-    (43.50, "road", (2.4, -5.8, 3.6), (2.1, -5.0, 3.2), (-0.2, 2.0, 0.5), (-0.2, 2.0, 0.5), 35),             # never a good deed
+    (41.60, "road", (-2.2, -2.1, 0.85), (-1.95, -1.8, 0.8), (0.6, 1.0, 0.85), (0.6, 1.0, 0.9), 35),    # angels of punishment
+    (43.50, "road", (1.9, -4.4, 2.8), (1.7, -3.8, 2.5), (-0.2, 1.6, 0.45), (-0.2, 1.6, 0.45), 35),             # never a good deed
     (45.40, "road", (1.6, -5.4, 0.6), (1.4, -4.8, 0.7), (0, 2.6, 3.6), (0, 2.6, 1.5), 35),             # an angel came
     (48.40, "map", (0, -1.4, 12.0), (0, -1.1, 10.8), (0, 0, 0), (0, 0, 0), 35),                         # measure
     (50.40, "map", (0.3, -0.9, 5.2), (0.3, -0.7, 4.5), (0, 0.2, 0), (0, 0.2, 0), 35),                  # whichever he is closer to
@@ -1874,7 +1874,10 @@ for key_, base_ in (("px", 0.0), ("nx", 180.0)):          # each profile card sw
     for fr in range(A0, A1 + 1):
         if fr not in CAMPOS:
             continue
-        az_ = math.degrees(math.atan2(CAMPOS[fr][1] - K_LIE.loc[1], CAMPOS[fr][0] - K_LIE.loc[0]))
+        i_ = max([k for k in range(len(SHOTS)) if SF[k] <= fr] or [0])          # one angle for the whole shot: he lies still while the camera moves
+        fm_ = min(max((SF[i_] + SF[i_ + 1]) // 2, A0), A1)
+        cp_ = CAMPOS.get(fm_, CAMPOS[fr])
+        az_ = math.degrees(math.atan2(cp_[1] - K_LIE.loc[1], cp_[0] - K_LIE.loc[0]))
         dz_ = (az_ - base_ + 180) % 360 - 180
         root_.rotation_euler = (0, 0, math.radians(base_ + max(-40.0, min(40.0, dz_)) + 90))
         root_.keyframe_insert("rotation_euler", frame=L(fr))
