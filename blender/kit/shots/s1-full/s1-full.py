@@ -238,7 +238,7 @@ def pivot(name, loc, parent):
 class Rig:
     """a person as flat layers. view 'front' (talking) or 'side' (walking, facing local +X). facing -1 mirrors."""
 
-    def __init__(self, name, loc, pal, view="front", facing=1, hood=False, beard=None, turban=False, scale=1.0):
+    def __init__(self, name, loc, pal, view="front", facing=1, hood=False, beard=None, turban=False, scale=1.0, short_beard=False):
         self.view = view
         self.root = kit.empty(loc, name)
         face_cam(self.root)
@@ -259,7 +259,7 @@ class Rig:
             for side in (-1, 1):
                 pv = pivot(name + ("ArmL" if side < 0 else "ArmR"), (0.245 * side, -0.03, 1.33), P)
                 piece(name + "Sleeve", [(-0.065, 0.03), (0.065, 0.03), (0.08 * side + 0.0, -0.48), (-0.06 * side, -0.5)] if side > 0 else
-                      [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.08, -0.48)], 0.0, robe, pv, rim=0.01)
+                      [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.08, -0.48)], 0.0, robe, pv)
                 piece(name + "Hand", ell(0.0, -0.545, 0.055, 0.06), -0.002, skin, pv)
                 self.arms.append(pv)
             self.head = pivot(name + "Head", (0, -0.01, 1.6), P)
@@ -271,9 +271,16 @@ class Rig:
             else:
                 piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H, rim=0.012)
             piece(name + "Face", ell(0.015, -0.01, 0.118, 0.142), 0.0, skin, H)
-            piece(name + "Shade", ell(0.02, 0.03, 0.118, 0.042), -0.002, skin_d, H)        # shadow over the eyes: no eyes drawn
-            if beard:
-                piece(name + "Beard", [(-0.10, -0.03), (0.13, -0.03), (0.11, -0.19), (0.05, -0.34), (0.01, -0.37), (-0.04, -0.33), (-0.09, -0.17)],
+            if hood:   # the hood's own shadow over the brow and eyes, following the hood opening (not a band)
+                piece(name + "Shade", ell(0.015, -0.01, 0.118, 0.142, 0.12, math.pi - 0.12, 16) + ell(0.015, 0.075, 0.112, 0.05, math.pi - 0.12, 0.12, 12),
+                      -0.002, skin_d, H)
+            else:
+                piece(name + "Shade", ell(0.02, 0.03, 0.118, 0.042), -0.002, skin_d, H)        # shadow over the eyes: no eyes drawn
+            if beard and short_beard:
+                piece(name + "Beard", [(-0.112, -0.015), (-0.07, -0.05), (0.1, -0.05), (0.142, -0.015), (0.13, -0.1), (0.075, -0.165), (0.015, -0.18),
+                                       (-0.045, -0.165), (-0.1, -0.1)], -0.004, flat(beard), H)
+            elif beard:
+                piece(name + "Beard", [(-0.10, -0.045), (-0.05, -0.062), (0.08, -0.062), (0.13, -0.045), (0.11, -0.19), (0.05, -0.34), (0.01, -0.37), (-0.04, -0.33), (-0.09, -0.17)],
                       -0.004, flat(beard), H)
             if hood:
                 piece(name + "HoodRim", ell(0, 0.03, 0.21, 0.25, 0.3, math.pi - 0.3) + ell(0.015, 0.0, 0.125, 0.15, math.pi - 0.3, 0.3), -0.006, flat(pal["hood"]), H)
@@ -296,15 +303,19 @@ class Rig:
             piece(name + "Neck", [(-0.03, 1.38), (0.06, 1.38), (0.07, 1.48), (-0.03, 1.48)], -0.002, skin_d, P)
             self.feet[1] = piece(name + "FootNear", ell(0, 0.035, 0.085, 0.035), -0.03, sandal, P)
             self.near_arm = pivot(name + "ArmNear", (0.0, -0.04, 1.32), P)
-            piece(name + "Sleeve", [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.06, -0.5)], 0.0, robe, self.near_arm, rim=0.01)
+            piece(name + "Sleeve", [(-0.065, 0.03), (0.065, 0.03), (0.06, -0.5), (-0.06, -0.5)], 0.0, robe, self.near_arm)
             piece(name + "Hand", ell(0.0, -0.545, 0.055, 0.06), -0.002, skin, self.near_arm)
             self.head = pivot(name + "Head", (0.02, -0.01, 1.61), P)
             H = self.head
-            piece(name + "WrapBack", ell(-0.02, 0.01, 0.16, 0.18, math.pi * 0.3, math.pi * 1.55) + [(-0.24, -0.28), (-0.12, -0.24)], 0.004, wrap, H, rim=0.012)
+            piece(name + "TurbanBack", ell(-0.03, 0.0, 0.135, 0.15), 0.004, wrap, H)
             piece(name + "Face", ell(0.035, -0.01, 0.105, 0.14) , 0.0, skin, H)
             piece(name + "Nose", [(0.12, 0.0), (0.165, -0.035), (0.12, -0.05)], -0.001, skin, H)
             piece(name + "Shade", ell(0.07, 0.03, 0.075, 0.04), -0.002, skin_d, H)
-            piece(name + "Brow", ell(-0.02, 0.01, 0.16, 0.18, 0.35, math.pi * 0.95) + ell(0.03, 0.0, 0.11, 0.12, math.pi * 0.95, 0.35), -0.006, wrap, H)
+            piece(name + "Turban", ell(-0.01, 0.07, 0.17, 0.15, -0.2, math.pi + 0.25) + [(-0.17, 0.02), (0.15, 0.03)], -0.006, wrap, H, rim=0.012)
+            piece(name + "TurbanFold", ell(0.0, 0.13, 0.12, 0.055, 0.2, math.pi - 0.2), -0.007, flat(pal.get("wrap_d", "#CDB690")), H)
+            if short_beard and beard:
+                piece(name + "Beard", [(-0.03, 0.0), (0.06, -0.05), (0.135, -0.05), (0.14, -0.1), (0.09, -0.17), (0.02, -0.16), (-0.04, -0.08)],
+                      -0.004, flat(beard), H)
             self.mouth = pivot(name + "Mouth", (0.10, -0.008, -0.08), H)
             piece(name + "MouthIn", ell(0, 0, 0.022, 0.016), 0.0, flat("#3A1612"), self.mouth)
         self.mouth.scale = (1, 1, 0.25)
@@ -390,9 +401,10 @@ def lying(name, loc):
     piece(name + "Belt", [(-0.10, 0.0), (-0.04, 0.0), (0.02, 0.30), (-0.05, 0.30)], -0.005, BE, man)
     piece(name + "NearFoot", arc(-0.98, 0.04, 0.09, 0.045, 0, 2 * math.pi)[:-1], -0.01, SA, man)
     piece(name + "Face", arc(0.78, 0.07, 0.09, 0.07, -math.pi * 0.9, math.pi * 0.2, 12) + [(0.74, 0.12)], -0.025, SD, man)
+    piece(name + "Beard", [(0.70, 0.0), (0.87, 0.0), (0.89, 0.035), (0.81, 0.055), (0.72, 0.035)], -0.027, flat("#2B1A12"), man)
     piece(name + "Wrap", arc(0.70, 0.13, 0.17, 0.15, -0.2, math.pi * 1.05, 18) + [(0.56, 0.02), (0.66, 0.0)], -0.03, W, man, rim=0.012)
     piece(name + "WrapFold", arc(0.68, 0.16, 0.10, 0.08, 0.3, math.pi * 0.95, 10), -0.034, flat("#CDB690"), man)
-    piece(name + "Sleeve", [(0.38, 0.20), (0.62, 0.10), (0.98, 0.05), (1.14, 0.05), (1.14, 0.0), (0.95, 0.0), (0.60, 0.02), (0.34, 0.10)], -0.07, R, man, rim=0.01)
+    piece(name + "Sleeve", [(0.38, 0.20), (0.62, 0.10), (0.98, 0.05), (1.14, 0.05), (1.14, 0.0), (0.95, 0.0), (0.60, 0.02), (0.34, 0.10)], -0.07, R, man)
     piece(name + "Hand", arc(1.20, 0.035, 0.07, 0.04, 0, 2 * math.pi)[:-1], -0.072, S, man)
     tail = pivot(name + "Tail", (0.60, -0.035, 0.22), man)
     piece(name + "WrapTail", [(0, 0.02), (-0.30, 0.09), (-0.40, 0.04), (-0.28, -0.01), (0, -0.02)], 0.0, W, tail, rim=0.008)
@@ -406,8 +418,8 @@ def lying(name, loc):
     return man
 
 
-KILLER = dict(robe="#9E2430", robe_d="#7A1A24", wrap="#E6D3B3", skin="#8A5A3C", skin_d="#5E3A28", sandal="#4A3326", belt="#3A2A22")
-MONK = dict(robe="#1F2442", robe_d="#161A33", hood="#1F2442", wrap="#1F2442", skin="#9A8E86", skin_d="#6E645E", sandal="#2A2420", belt="#12142A")
+KILLER = dict(robe="#9E2430", robe_d="#7A1A24", wrap="#E6D3B3", wrap_d="#CDB690", skin="#8A5A3C", skin_d="#5E3A28", sandal="#4A3326", belt="#3A2A22")
+MONK = dict(robe="#1F2442", robe_d="#161A33", hood="#1F2442", wrap="#1F2442", skin="#A0704E", skin_d="#6E4A32", sandal="#2A2420", belt="#12142A")
 SCHOLAR = dict(robe="#2F5596", robe_d="#24447A", wrap="#F2EEE6", wrap_d="#DCD5C8", skin="#7E5236", skin_d="#583822", sandal="#3A2A20", belt="#1E2E52")
 
 # ================================================================ SET 1: the desert road (origin 0, 0, 0)
@@ -426,7 +438,7 @@ for k, (dist, col, amp, h0) in enumerate(((38, "#E2B37C", 2.6, 1.2), (62, "#EDC8
     sb.mesh_obj(f"Dune{k}", [(x, dist, -0.5) for x in xs] + [(x, dist, t) for x, t in zip(xs, top)],
                 [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], flat(col))
 card("Sky", 520, 260, (0, 140, -6), vgrad_mat("Sky", "#FFF1D2", "#F6C98E", 0.55), base=True)
-card("SunCore", 9, 9, (0, 130, 9.5), soft_glow("#FFF8EA", 6.0, "SunCore", power=0.6)[0])
+SUN = card("SunCore", 9, 9, (0, 130, 9.5), soft_glow("#FFF8EA", 6.0, "SunCore", power=0.6)[0])
 card("SunGlow", 60, 60, (0, 128, 9.5), soft_glow("#FFE2AE", 1.6, "SunGlow", power=1.6, alpha=0.9)[0])
 card("SunWide", 160, 110, (0, 126, 6), soft_glow("#FFD69A", 1.0, "SunWide", power=2.2, alpha=0.6)[0])
 # the good town, far ahead under the sun: simple flat-roofed houses
@@ -468,8 +480,8 @@ for i in range(16):
         kit.key(st, "location", keys, ease="linear")
 
 # --- the people on the road
-K_STAND = Rig("KStand", (0.2, -8, 0), KILLER, view="front")
-K_WALK = Rig("KWalk", (0, -8, 0), KILLER, view="side")
+K_STAND = Rig("KStand", (0.2, -8, 0), KILLER, view="front", turban=True, beard="#2B1A12", short_beard=True)
+K_WALK = Rig("KWalk", (0, -8, 0), KILLER, view="side", beard="#2B1A12", short_beard=True)
 K_LIE = lying("KLie", (0.05, 0.1, 0.0))
 
 # --- the angels: light only. Two groups facing each other over him, and one more light (the angel in the form of a man)
@@ -498,6 +510,60 @@ MSG = card("Messenger", 1.6, 3.0, (0, 2.6, 6.0), MSG_M, base=True)
 face_cam(MSG)
 MSG_HALO = card("MessengerHalo", 5, 5, (0, 2.65, 7.5), soft_glow("#FFF6E0", 1.2, "MsgHalo", power=1.8, alpha=0.7)[0])
 face_cam(MSG_HALO)
+# --- cinematic depth: distant mesas in the haze, palms and rocks framing the road, sun rays
+for k, (dist, col) in enumerate(((78, "#E6BC8C"), (110, "#EFCDA2"))):
+    x = -150.0
+    while x < 150:
+        w, h = random.uniform(10, 26), random.uniform(5, 11) * (1.3 if k else 1.0)
+        tw = w * random.uniform(0.45, 0.7)
+        wall_poly(f"Mesa{k}_{int(x)}", [(-w / 2, -0.5), (w / 2, -0.5), (tw / 2 + 0.8, h * 0.82), (tw / 2, h), (-tw / 2, h), (-tw / 2 - 1.0, h * 0.78)],
+                  0, flat(col), loc=(x + w / 2, dist, 0))
+        x += w * random.uniform(1.1, 2.4)
+TRUNK, FROND = flat("#6E4C30"), flat("#5F6236")
+def palm(name, loc, hgt, lean):
+    root = kit.empty(loc, name)
+    face_cam(root)
+    pts_l, pts_r = [], []
+    for i in range(9):
+        u = i / 8
+        x, w = lean * u * u * hgt * 0.25, 0.13 - 0.05 * u
+        pts_l.append((x - w, u * hgt)); pts_r.append((x + w, u * hgt))
+    piece(name + "Trunk", pts_l + pts_r[::-1], 0.0, TRUNK, root)
+    tx, tz = lean * hgt * 0.25, hgt
+    for j, a in enumerate((-2.6, -2.0, -1.3, -0.5, 0.25, 0.9, 1.6, 2.4)):
+        dx, dz = math.cos(a + math.pi / 2), math.sin(a + math.pi / 2)
+        ln = random.uniform(1.4, 2.1)
+        nx, nz = -dz, dx
+        pts = []
+        for i in range(7):
+            u = i / 6
+            px, pz = tx + dx * ln * u, tz + dz * ln * u - 0.9 * ln * u * u * 0.5
+            pts.append((px + nx * 0.18 * math.sin(u * math.pi), pz + nz * 0.18 * math.sin(u * math.pi)))
+        back = [(tx + dx * ln * (i / 6), tz + dz * ln * (i / 6) - 0.45 * ln * (i / 6) ** 2) for i in range(6, -1, -1)]
+        piece(name + f"Frond{j}", pts + back, -0.01 - 0.002 * j, FROND, root)
+    return root
+for i, (x, y, h, ln) in enumerate(((-5.2, -3.0, 5.6, 1), (4.6, 4.0, 6.4, -1), (6.6, 7.5, 5.2, -1), (-6.4, 22, 6.0, 1),
+                                   (5.8, 30, 6.8, -1), (-4.8, 44, 5.4, 1), (8.0, -14, 6.0, -1), (-7.5, -20, 5.0, 1))):
+    palm(f"Palm{i}", (x, y, 0), h, ln * 0.6)
+for i in range(14):
+    side = random.choice((-1, 1))
+    x, y, w, h = side * random.uniform(1.8, 4.2), random.uniform(-14, 10), random.uniform(0.5, 1.3), random.uniform(0.25, 0.6)
+    rk = kit.empty((x, y, 0), f"Rock{i}")
+    face_cam(rk)
+    piece(f"Rock{i}Body", [(-w / 2, 0), (w / 2, 0), (w * 0.42, h * 0.7), (w * 0.1, h), (-w * 0.3, h * 0.85), (-w * 0.48, h * 0.4)], 0.0,
+          flat(random.choice(("#A9784A", "#9C6C42", "#B3834F"))), rk)
+    piece(f"Rock{i}Lit", [(-w * 0.3, h * 0.85), (w * 0.1, h), (w * 0.42, h * 0.7), (w * 0.2, h * 0.62), (-w * 0.25, h * 0.7)], -0.004, flat("#D8A36A"), rk)
+FAN = kit.empty((0, 0, 0), "RayFan")
+c1 = FAN.constraints.new("COPY_LOCATION"); c1.target = CAM
+c2 = FAN.constraints.new("COPY_LOCATION"); c2.target = SUN; c2.influence = 0.2
+face_cam(FAN)
+SPIN = kit.empty((0, 0, 0), "RaySpin"); SPIN.parent = FAN
+RAY_M, _ = soft_glow("#FFE4B0", 1.0, "Ray", power=1.25, alpha=0.2)
+for i in range(11):
+    ray = card(f"Ray{i}", random.uniform(0.7, 1.9), random.uniform(10, 19), (0, 0, 0), RAY_M, base=True)
+    ray.parent = SPIN
+    ray.rotation_euler = (0, math.radians(i * 360 / 11 + random.uniform(-12, 12)), 0)
+kit.key(SPIN, "rotation_euler", [(L(1), (0, 0, 0)), (L(q(61)), (0, math.radians(14), 0))], ease="linear")
 close_set("road")
 
 # ================================================================ SET 2: the monk's hut, inside (origin 300, 0, 0)
@@ -520,8 +586,10 @@ FLAME_GLOW = card("CandleGlow", 3.4, 3.4, (X2 + 0.3, 1.95, 1.3), FLAME_GLOW_M)
 SHADOW_M, _ = soft_glow("#0E0806", 0.0, "KillerShadow", power=0.9, alpha=0.85)
 WALL_SHADOW = card("KillerWallShadow", 1.6, 3.2, (X2 - 3.0, 1.9, 1.5), SHADOW_M)
 BLACK = card("Black", 3, 3, (X2 + 0.35, -0.25, 0.95), flat("#000000"))
+shaft = card("WinShaft", 0.9, 3.6, (X2 + 1.15, 1.7, 1.35), soft_glow("#FFD8A0", 1.0, "WinShaft", power=1.2, alpha=0.32)[0])
+shaft.rotation_euler = (0, math.radians(-32), 0)
 room_dust = kit.motes(40, center=(X2 + 0.3, 0.8, 1.4), spread=(4, 2.5, 2.2), size=0.006, color="#FFD9A0", strength=1.2, seed=9)
-K_ROOM = Rig("KRoom", (X2 - 1.1, 0.2, 0), KILLER, view="front", facing=1)
+K_ROOM = Rig("KRoom", (X2 - 1.1, 0.2, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
 MONK_R = Rig("Monk", (X2 + 0.95, 1.0, -0.38), MONK, view="front", facing=-1, hood=True, beard="#E8E4DC")
 close_set("room")
 
@@ -546,8 +614,10 @@ for x in (-1.0, 1.0):
 wall_poly("GateTop", [(-1.3, 2.5), (1.3, 2.5), (1.3, 2.9), (-1.3, 2.9)], -0.01, flat("#B8936A"), loc=(X3, 14, 0))
 card("StreetSky", 120, 60, (X3, 40, -2), vgrad_mat("StreetSky", "#FFF4DE", "#F8D9A8", 0.5), base=True)
 card("StreetSun", 30, 30, (X3, 38, 9), soft_glow("#FFF6E4", 2.2, "StreetSun", power=1.2)[0])
+for i, (x, y, h, ln) in enumerate(((-5.0, 13, 5.8, 1), (5.4, 21, 6.4, -1), (-1.8, 30, 6.8, 1))):
+    palm(f"StreetPalm{i}", (X3 + x, y, 0), h, ln * 0.6)
 door_dust = kit.motes(50, center=(X3, 1.8, 1.3), spread=(1.8, 2.5, 2.4), size=0.006, color="#FFF0D0", strength=1.6, seed=13)
-K_DOOR = Rig("KDoor", (X3, 3.25, 0), KILLER, view="front", facing=1)
+K_DOOR = Rig("KDoor", (X3, 3.25, 0), KILLER, view="front", facing=1, turban=True, beard="#2B1A12", short_beard=True)
 SCH = Rig("Scholar", (X3 + 1.25, 0.9, 0), SCHOLAR, view="front", facing=-1, turban=True, beard="#EDEAE4")
 close_set("door")
 
