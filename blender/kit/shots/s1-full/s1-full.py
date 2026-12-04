@@ -553,12 +553,31 @@ for i in range(14):
     piece(f"Rock{i}Body", [(-w / 2, 0), (w / 2, 0), (w * 0.42, h * 0.7), (w * 0.1, h), (-w * 0.3, h * 0.85), (-w * 0.48, h * 0.4)], 0.0,
           flat(random.choice(("#A9784A", "#9C6C42", "#B3834F"))), rk)
     piece(f"Rock{i}Lit", [(-w * 0.3, h * 0.85), (w * 0.1, h), (w * 0.42, h * 0.7), (w * 0.2, h * 0.62), (-w * 0.25, h * 0.7)], -0.004, flat("#D8A36A"), rk)
+CLOUD_M, _ = soft_glow("#5A3218", 0.0, "CloudShadow", power=1.3, alpha=0.32)
+for i in range(9):
+    w, h = random.uniform(16, 30), random.uniform(9, 16)
+    y, x0 = random.uniform(-30, 70), random.uniform(-40, 40)
+    cs = card(f"CloudShadow{i}", w, h, (x0, y, 0.015 + 0.001 * i), CLOUD_M, upright=False)
+    kit.key(cs, "location", [(L(1), (x0, y, 0.015 + 0.001 * i)), (L(q(61)), (x0 + 22, y + 4, 0.015 + 0.001 * i))], ease="linear")
+BIRD_M = flat("#5A4030")
+for i in range(6):
+    bx, by, bz = random.uniform(-30, -5), random.uniform(25, 55), random.uniform(9, 17)
+    bd = kit.empty((bx, by, bz), f"Bird{i}")
+    face_cam(bd)
+    wing = pivot(f"Bird{i}Wings", (0, 0, 0), bd)
+    sz = random.uniform(0.35, 0.55)
+    piece(f"Bird{i}Body", [(-sz, 0.15 * sz), (-0.5 * sz, 0.2 * sz), (0, -0.05 * sz), (0.5 * sz, 0.2 * sz), (sz, 0.15 * sz), (0.5 * sz, 0.05 * sz), (0, -0.2 * sz), (-0.5 * sz, 0.05 * sz)], 0.0, BIRD_M, wing)
+    sp, ph = random.uniform(2.2, 3.4), random.uniform(0, 6)
+    kit.key(bd, "location", [(L(1), (bx, by, bz)), (L(q(61)), (bx + sp * 60, by + 6, bz + random.uniform(-2, 2)))], ease="linear")
+    for fr in run(0, 61, 2):
+        wing.scale = (1, 1, math.sin(T(fr) * 9 + ph))
+        wing.keyframe_insert("scale", frame=L(fr))
 FAN = kit.empty((0, 0, 0), "RayFan")
 c1 = FAN.constraints.new("COPY_LOCATION"); c1.target = CAM
 c2 = FAN.constraints.new("COPY_LOCATION"); c2.target = SUN; c2.influence = 0.2
 face_cam(FAN)
 SPIN = kit.empty((0, 0, 0), "RaySpin"); SPIN.parent = FAN
-RAY_M, _ = soft_glow("#FFE4B0", 1.0, "Ray", power=1.25, alpha=0.2)
+RAY_M, _ = soft_glow("#FFE4B0", 1.4, "Ray", power=1.1, alpha=0.34)
 for i in range(11):
     ray = card(f"Ray{i}", random.uniform(0.7, 1.9), random.uniform(10, 19), (0, 0, 0), RAY_M, base=True)
     ray.parent = SPIN
@@ -603,6 +622,12 @@ wall_poly("DoorJambR", [(0.7, 0), (0.78, 0), (0.78, 2.45), (0.7, 2.45)], -0.01, 
 leaf = wall_poly("DoorLeaf", [(0, 0), (1.25, 0), (1.25, 2.4), (0, 2.4)], 0, flat("#3E2A1C"), loc=(X3 - 0.7, 3.0, 0))
 leaf.rotation_euler = (0, 0, math.radians(-115))
 wall_poly("SideWall", [(-3, 0), (3, 0), (3, 3.6), (-3, 3.6)], 0, flat("#24180F"), loc=(X3 + 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+ground_poly("DoorCeiling", [(X3 - 6, -5), (X3 + 6, -5), (X3 + 6, 3.0), (X3 - 6, 3.0)], 3.4, flat("#22170F"))
+for i in range(7):
+    yb = -4.2 + i * 1.15
+    ground_poly(f"DoorBeamWood{i}", [(X3 - 6, yb), (X3 + 6, yb), (X3 + 6, yb + 0.16), (X3 - 6, yb + 0.16)], 3.32, flat("#3A2818"))
+wall_poly("SideWallL", [(-4, 0), (3, 0), (3, 3.6), (-4, 3.6)], 0, flat("#2B1D13"), loc=(X3 - 2.6, 0, 0)).rotation_euler = (0, 0, math.radians(90))
+wall_poly("BackWall", [(-6, 0), (6, 0), (6, 3.6), (-6, 3.6)], 0, flat("#24180F"), loc=(X3, -5.0, 0))
 ground_poly("DoorFloor", [(X3 - 6, -4), (X3 + 6, -4), (X3 + 6, 3), (X3 - 6, 3)], 0, flat("#3A2818"))
 card("FloorSpill", 2.2, 3.4, (X3 + 0.1, 1.4, 0.006), soft_glow("#FFE2B0", 1.1, "FloorSpill", power=1.2, alpha=0.6)[0], upright=False)
 card("DoorBeam", 2.0, 3.0, (X3, 2.2, 1.3), soft_glow("#FFE9C4", 1.0, "DoorBeam", power=1.4, alpha=0.14)[0])
@@ -667,7 +692,7 @@ SHOTS = [
     (3.00, "road", (2.6, -2.6, 0.9), (2.2, -2.15, 0.82), (-0.7, 1.1, 1.0), (-0.7, 1.1, 1.05), 35),
     (4.50, "road", (0.75, -11.6, 0.55), (0.5, -10.2, 0.75), (0.2, -8, 1.35), (0.2, -8, 1.4), 35),         # 99: he stands, backlit
     (6.55, "road", (3.0, -8.4, 1.1), (3.0, -6.6, 1.15), (0, -7.8, 1.0), (0, -6.0, 1.0), 35),           # walking, asking
-    (8.10, "road", (10, -15, 9), (8.5, -12.5, 7.5), (0, -4.5, 0), (0, -4.5, 0), 35),                   # small on the long road
+    (8.10, "road", (10, -15, 9), (6.5, -11, 5.5), (0, -4.5, 0), (0, -4.5, 0), 35),                   # small on the long road
     (9.20, "road", (-3.0, 4.0, 1.6), (-4.5, 7.0, 2.0), (-9, 14, 1.8), (-9, 14, 1.8), 35),              # the monk's hut
     (10.25, "room", (0.4, -3.2, 1.45), (0.2, -2.8, 1.45), (-1.1, 0.2, 1.3), (-1.1, 0.2, 1.3), 35),     # I have killed 99
     (11.90, "room", (-0.75, -1.5, 1.58), (-0.8, -1.2, 1.58), (-1.1, 0.2, 1.5), (-1.1, 0.2, 1.5), 35),  # can I still repent?
@@ -680,9 +705,9 @@ SHOTS = [
     (20.80, "door", (-0.2, -1.4, 1.5), (0.0, -1.1, 1.5), (1.25, 0.9, 1.45), (1.25, 0.9, 1.45), 35),    # Yes
     (22.60, "door", (0.3, 0.5, 1.45), (0.25, 0.85, 1.45), (0, 3.25, 1.4), (0, 3.25, 1.42), 35),        # he listens
     (24.90, "door", (0.45, -0.6, 1.55), (0.55, -0.4, 1.55), (1.25, 0.9, 1.5), (1.2, 0.9, 1.5), 35),    # go to such and such a land
-    (26.30, "road", (0.5, 39.0, 1.5), (0.3, 42.0, 1.7), (0, 70, 2.6), (0, 70, 2.6), 22),                           # the good land
+    (26.30, "road", (0.5, 37.0, 1.0), (0.3, 43.0, 2.3), (0, 70, 2.6), (0, 70, 2.6), 22),                           # the good land
     (29.00, "door", (0.7, -0.5, 1.5), (0.75, -0.3, 1.5), (1.25, 0.9, 1.5), (1.25, 0.9, 1.5), 35),      # never go back
-    (31.60, "road", (0, -14, 1.6), (0, -18, 1.9), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
+    (31.60, "road", (0, -13, 1.2), (0, -19, 2.4), (0, -40, 3.0), (0, -40, 3.0), 35),                   # a land of evil
     (33.30, "road", (3.0, -3.6, 1.1), (3.0, -2.4, 1.1), (0, -3.0, 1.0), (0, -1.8, 1.0), 35),           # he set out
     (34.40, "road", (14, -3, 7), (13, -2, 6.5), (0, -0.5, 0.5), (0, -0.5, 0.5), 35),                   # halfway there
     (35.50, "road", (2.2, -0.7, 0.8), (2.0, -0.45, 0.75), (0, 0.05, 0.7), (0, 0.1, 0.45), 35),         # death came to him
@@ -700,6 +725,8 @@ SHOTS = [
     (56.95, "road", (0.8, -9.8, 5.8), (0.5, -7.6, 4.6), (0, 2.6, 1.0), (0, 2.2, 0.9), 35),             # what's stopping you (loops to frame 1)
 ]
 END_T = 60.27
+ORBIT = {8.10: 25, 22.60: 12, 26.30: -18, 34.40: 40, 37.24: 22, 41.60: -22, 43.50: 18, 55.60: 30, 56.95: -14}
+HANDHELD = {10.25: 0.012, 11.90: 0.01, 13.30: 0.01, 14.40: 0.016, 15.00: 0.01, 35.50: 0.014}
 SF = [q(s[0]) for s in SHOTS] + [q(END_T) + 1]
 ORIG = {"road": R, "room": RM, "door": D, "map": MP}
 
@@ -711,7 +738,7 @@ def shot_at(fr):
 
 for fr in range(A0, A1 + 1):
     i = shot_at(max(1, fr))
-    t0, st, c0, c1, a0_, a1_, lens = SHOTS[i]
+    t0, st, c0, c1, a0_, a1_, lens = SHOTS[i][:7]
     u = (fr - SF[i]) / max(1, SF[i + 1] - SF[i] - 1)
     e = 0.3 * smooth(u) + 0.7 * u
     o = ORIG[st]
@@ -719,6 +746,15 @@ for fr in range(A0, A1 + 1):
         e = u * 0.7
     cp = tuple(x + y for x, y in zip(lerp(c0, c1, e), o))
     ap = tuple(x + y for x, y in zip(lerp(a0_, a1_, e), o))
+    orb = ORBIT.get(t0, 0.0)
+    if orb:
+        ang = math.radians(orb) * (smooth(u) - 0.5)
+        dx, dy = cp[0] - ap[0], cp[1] - ap[1]
+        cp = (ap[0] + dx * math.cos(ang) - dy * math.sin(ang), ap[1] + dx * math.sin(ang) + dy * math.cos(ang), cp[2])
+    hh = HANDHELD.get(t0, 0.0)
+    if hh:
+        tt = fr / FPS
+        cp = (cp[0] + hh * (math.sin(tt * 2.3) + 0.5 * math.sin(tt * 5.1)), cp[1], cp[2] + hh * (math.sin(tt * 1.7 + 1) + 0.4 * math.sin(tt * 4.3)))
     CAM.location, AIM.location = cp, ap
     CAM.data.lens = lens
     DOF.focus_distance = max(0.3, math.dist(cp, ap) * 0.98)
