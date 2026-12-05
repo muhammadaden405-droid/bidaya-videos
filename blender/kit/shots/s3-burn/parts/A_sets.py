@@ -139,10 +139,11 @@ shore = [(X3 + 2.5 + 0.35 * y + 0.4 * math.sin(y * 0.4), y) for y in range(-20, 
 ground_poly("Land", [(X3 - 100, -20)] + shore + [(X3 - 100, 96)], 0.0, tex_mat("#B8A888", var=0.08, scale=0.4, grime=0.0, img="aerial_sand", tile=3.0))
 ground_poly("Foam", [(x + 0.25, y) for x, y in shore] + [(x - 0.05, y) for x, y in reversed(shore)], 0.002, flat("#DCE4EA"))
 WAVE_M = flat("#8AA4B6")
+WAVES = []
 for i in range(40):
     y_ = random.uniform(-4, 70)
     x_ = X3 + 2.5 + 0.35 * y_ + random.uniform(2, 30)
-    ground_poly(f"Wave{i}", [(x_, y_), (x_ + random.uniform(1.0, 3.0), y_ + 0.3), (x_ + 0.2, y_ + 0.12)], -0.02, WAVE_M)
+    WAVES.append(ground_poly(f"Wave{i}", [(x_, y_), (x_ + random.uniform(1.0, 3.0), y_ + 0.3), (x_ + 0.2, y_ + 0.12)], -0.02, WAVE_M))
 for k, (dist, col, amp, h0) in enumerate(((45, "#8A8A80", 3.0, 1.0), (70, "#A2A6A6", 5.0, 2.0))):
     xs = [X3 - 100 + i * 4 for i in range(30)]
     ph = random.uniform(0, 6)
@@ -151,6 +152,10 @@ for k, (dist, col, amp, h0) in enumerate(((45, "#8A8A80", 3.0, 1.0), (70, "#A2A6
     sb.mesh_obj(f"CoastHill{k}", [(x, dist, -0.5) for x in xs] + [(x, dist, t) for x, t in zip(xs, top)],
                 [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], flat(col))
 card("CoastSky", 300, 120, (X3, 95, -8), vgrad_mat("CoastSky", "#D0D6DE", "#7C8794", 0.55), base=True)
+SUN_M, SUN_E = soft_glow("#FFF2D0", 1.8, "CoastSun", power=1.1)
+SUN = card("CoastSun", 14, 14, (X3 + 14, 93, 7), SUN_M)
+SUNW_M, SUNW_E = soft_glow("#FFC880", 0.9, "CoastSunWarm", power=1.6, alpha=0.55)
+SUNW = card("CoastSunWarm", 160, 70, (X3 + 14, 92, -6), SUNW_M)
 for i in range(4):
     palm(f"CoastPalm{i}", (X3 - 4 - 5 * i, 9 + 7 * i, 0), 4.5 + i * 0.6, 0.35)
 ASH_M, ASH_E = soft_glow("#2E2A28", 0.4, "Ash", power=1.0, alpha=0.92)
@@ -159,11 +164,6 @@ ASH = []
 for i in range(230):
     s_ = random.uniform(0.08, 0.16)
     ASH.append(card(f"Ash{i}", s_, s_, (X3 - 1.5, 1.0, 1.2), ASH_M if i % 3 else ASH_M2))
-COLUMN_M, COLUMN_E = soft_glow("#FFF0D0", 0.0, "Column", power=1.2, alpha=0.5)
-card("Column", 1.3, 7.0, (G[0], G[1] + 0.05, 0.0), COLUMN_M, base=True)
-FLASH_M, FLASH_E = soft_glow("#FFF6E0", 0.0, "Flash", power=1.5, alpha=0.9)
-card("Flash", 4.0, 4.0, (G[0], G[1] - 0.1, 1.1), FLASH_M)
-FATHER_C = Person("FatherC", (G[0], G[1], 0), FATHER, yaw=-95, turban=True, beard=OLD_BEARD)
 close_set("coast")
 
 # ================================================================ SET 4: before his Lord, alone in a shaft of light (origin 900, 0, 0). Nothing else is shown.
@@ -178,5 +178,4 @@ WARM_M, WARM_E = soft_glow("#FFC870", 0.0, "Warm", power=1.4, alpha=0.6)
 card("Warm", 14.0, 12.0, (X4, 6.0, 1.0), WARM_M)
 MOTE_M, MOTE_E = soft_glow("#FFF0D0", 1.6, "Mote", power=0.8)
 MOTES = [card(f"Mote{i}", 0.025, 0.025, (X4 + random.uniform(-1.1, 1.1), random.uniform(-0.6, 0.9), random.uniform(0.2, 3.5)), MOTE_M) for i in range(36)]
-FATHER_L = Person("FatherL", (X4, 0.0, 0), FATHER, yaw=-90, turban=True, beard=OLD_BEARD)
 close_set("light")

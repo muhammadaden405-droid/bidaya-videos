@@ -1292,10 +1292,11 @@ shore = [(X3 + 2.5 + 0.35 * y + 0.4 * math.sin(y * 0.4), y) for y in range(-20, 
 ground_poly("Land", [(X3 - 100, -20)] + shore + [(X3 - 100, 96)], 0.0, tex_mat("#B8A888", var=0.08, scale=0.4, grime=0.0, img="aerial_sand", tile=3.0))
 ground_poly("Foam", [(x + 0.25, y) for x, y in shore] + [(x - 0.05, y) for x, y in reversed(shore)], 0.002, flat("#DCE4EA"))
 WAVE_M = flat("#8AA4B6")
+WAVES = []
 for i in range(40):
     y_ = random.uniform(-4, 70)
     x_ = X3 + 2.5 + 0.35 * y_ + random.uniform(2, 30)
-    ground_poly(f"Wave{i}", [(x_, y_), (x_ + random.uniform(1.0, 3.0), y_ + 0.3), (x_ + 0.2, y_ + 0.12)], -0.02, WAVE_M)
+    WAVES.append(ground_poly(f"Wave{i}", [(x_, y_), (x_ + random.uniform(1.0, 3.0), y_ + 0.3), (x_ + 0.2, y_ + 0.12)], -0.02, WAVE_M))
 for k, (dist, col, amp, h0) in enumerate(((45, "#8A8A80", 3.0, 1.0), (70, "#A2A6A6", 5.0, 2.0))):
     xs = [X3 - 100 + i * 4 for i in range(30)]
     ph = random.uniform(0, 6)
@@ -1304,6 +1305,10 @@ for k, (dist, col, amp, h0) in enumerate(((45, "#8A8A80", 3.0, 1.0), (70, "#A2A6
     sb.mesh_obj(f"CoastHill{k}", [(x, dist, -0.5) for x in xs] + [(x, dist, t) for x, t in zip(xs, top)],
                 [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], flat(col))
 card("CoastSky", 300, 120, (X3, 95, -8), vgrad_mat("CoastSky", "#D0D6DE", "#7C8794", 0.55), base=True)
+SUN_M, SUN_E = soft_glow("#FFF2D0", 1.8, "CoastSun", power=1.1)
+SUN = card("CoastSun", 14, 14, (X3 + 14, 93, 7), SUN_M)
+SUNW_M, SUNW_E = soft_glow("#FFC880", 0.9, "CoastSunWarm", power=1.6, alpha=0.55)
+SUNW = card("CoastSunWarm", 160, 70, (X3 + 14, 92, -6), SUNW_M)
 for i in range(4):
     palm(f"CoastPalm{i}", (X3 - 4 - 5 * i, 9 + 7 * i, 0), 4.5 + i * 0.6, 0.35)
 ASH_M, ASH_E = soft_glow("#2E2A28", 0.4, "Ash", power=1.0, alpha=0.92)
@@ -1312,11 +1317,6 @@ ASH = []
 for i in range(230):
     s_ = random.uniform(0.08, 0.16)
     ASH.append(card(f"Ash{i}", s_, s_, (X3 - 1.5, 1.0, 1.2), ASH_M if i % 3 else ASH_M2))
-COLUMN_M, COLUMN_E = soft_glow("#FFF0D0", 0.0, "Column", power=1.2, alpha=0.5)
-card("Column", 1.3, 7.0, (G[0], G[1] + 0.05, 0.0), COLUMN_M, base=True)
-FLASH_M, FLASH_E = soft_glow("#FFF6E0", 0.0, "Flash", power=1.5, alpha=0.9)
-card("Flash", 4.0, 4.0, (G[0], G[1] - 0.1, 1.1), FLASH_M)
-FATHER_C = Person("FatherC", (G[0], G[1], 0), FATHER, yaw=-95, turban=True, beard=OLD_BEARD)
 close_set("coast")
 
 # ================================================================ SET 4: before his Lord, alone in a shaft of light (origin 900, 0, 0). Nothing else is shown.
@@ -1331,7 +1331,6 @@ WARM_M, WARM_E = soft_glow("#FFC870", 0.0, "Warm", power=1.4, alpha=0.6)
 card("Warm", 14.0, 12.0, (X4, 6.0, 1.0), WARM_M)
 MOTE_M, MOTE_E = soft_glow("#FFF0D0", 1.6, "Mote", power=0.8)
 MOTES = [card(f"Mote{i}", 0.025, 0.025, (X4 + random.uniform(-1.1, 1.1), random.uniform(-0.6, 0.9), random.uniform(0.2, 3.5)), MOTE_M) for i in range(36)]
-FATHER_L = Person("FatherL", (X4, 0.0, 0), FATHER, yaw=-90, turban=True, beard=OLD_BEARD)
 close_set("light")
 
 
@@ -1356,16 +1355,17 @@ SHOTS = [
     (37.75, "yard", (-1.0, -0.6, 0.6), (-0.9, -0.3, 0.65), (0.5, 4.0, 3.2), (0.5, 4.0, 3.9), 28),                # smoke and sparks rise
     (38.60, "coast", (-3.0, -7.0, 2.8), (-2.0, -6.0, 3.0), (2.0, 12.0, 1.2), (2.0, 12.0, 1.4), 24),              # the ash on the wind, over land and sea
     (39.60, "coast", (1.5, -4.0, 1.6), (1.6, -3.6, 1.7), (4.0, 10.0, 1.5), (4.0, 10.0, 1.5), 28),                # FREEZE: do you think he was forgiven?
-    (41.85, "coast", (-1.5, -5.0, 2.2), (-0.8, -3.8, 1.9), (0.5, 4.0, 1.4), (0.5, 4.0, 1.2), 28),                # N4 the earth gathers him
-    (44.75, "coast", (0.3, 0.8, 0.6), (0.35, 1.3, 0.65), (0.5, 4.0, 1.4), (0.5, 4.0, 1.5), 30),                  # N5 there he was, standing
-    (46.75, "light", (0.0, -4.5, 1.3), (0.0, -3.8, 1.25), (0.0, 0.0, 1.2), (0.0, 0.0, 1.2), 32),                 # N6 what made you do this?
-    (49.05, "light", (0.4, -1.6, 1.55), (0.35, -1.3, 1.55), (0.0, 0.0, 1.5), (0.0, 0.0, 1.5), 40),               # F7 fear of You, my Lord
-    (51.70, "light", (-1.2, -5.5, 0.8), (-1.0, -6.0, 1.8), (0.0, 0.0, 1.3), (0.0, 0.0, 2.0), 26),                # N7 and Allah forgave him
-    (54.10, "light", (0.0, -3.0, 1.4), (0.0, -2.4, 1.45), (0.0, 0.0, 1.4), (0.0, 0.0, 1.45), 30),                # N8 if fear could save a man like him...
-    (57.20, "room", (0.9, -2.9, 1.4), (0.55, -1.9, 1.25), (-0.4, 1.15, 0.95), (-0.4, 1.15, 0.95), 28),             # ...what is your fear doing for you? (loops)
+    (41.85, "coast", (-1.5, -5.0, 2.2), (-0.6, -3.8, 2.0), (4.0, 14.0, 1.2), (5.0, 16.0, 1.4), 28),                # N4 "On the Day of Judgement...": the ash blows away
+    (44.20, "coast", (3.0, -1.5, 0.7), (3.4, -0.6, 0.7), (12.0, 30.0, 1.3), (12.0, 30.0, 1.3), 30),              # the sea to the horizon
+    (46.80, "coast", (-2.5, -3.0, 1.6), (-2.0, -2.3, 1.7), (-8.0, 22.0, 3.0), (-8.0, 22.0, 3.2), 30),             # N5 the empty land, the palms
+    (48.75, "coast", (1.0, -4.0, 2.0), (1.2, -3.2, 2.2), (10.0, 50.0, 6.0), (10.0, 50.0, 7.0), 28),               # N6 clouds over the sea
+    (51.10, "coast", (5.0, 2.0, 0.5), (5.5, 3.0, 0.5), (14.0, 20.0, 0.2), (14.0, 20.0, 0.25), 32),                # F7 the waves
+    (53.75, "coast", (2.0, -6.0, 1.4), (2.0, -5.0, 1.8), (14.0, 94.0, 6.0), (14.0, 94.0, 9.0), 26),               # N7 the sun breaks through
+    (56.15, "coast", (-1.0, -5.0, 1.3), (0.0, -3.5, 1.4), (8.0, 40.0, 3.0), (8.0, 40.0, 3.0), 28),                # N8 if fear could save a man like him...
+    (59.20, "room", (0.9, -2.9, 1.4), (0.55, -1.9, 1.25), (-0.4, 1.15, 0.95), (-0.4, 1.15, 0.95), 28),            # ...what is your fear doing for you? (loops)
 ]
-END_T = 60.71
-ORBIT = {0.00: 8, 2.70: -8, 15.35: 10, 30.80: -10, 36.85: 6, 38.60: 10, 41.85: -8, 46.75: 8, 51.70: -12, 57.20: 6}
+END_T = 62.72
+ORBIT = {0.00: 8, 2.70: -8, 15.35: 10, 30.80: -10, 36.85: 6, 38.60: 10, 41.85: -8, 46.80: 8, 53.75: -6, 59.20: 6}
 FX = {5.60: dict(zoom=(40, 46)),
       10.55: dict(ease="in_out"),
       18.65: dict(zoom=(36, 42), ease="expo"),
@@ -1373,14 +1373,14 @@ FX = {5.60: dict(zoom=(40, 46)),
       26.45: dict(zoom=(38, 52), ease="in_out"),
       32.90: dict(zoom=(38, 46)),
       39.60: dict(zoom=(28, 32)),
-      44.75: dict(ease="in_out"),
-      49.05: dict(zoom=(40, 46), ease="in_out"),
-      51.70: dict(ease="in_out"),
-      54.10: dict(ease="in_out"),
-      57.20: dict(ease="in_out")}
+      44.20: dict(ease="in_out"),
+      48.75: dict(ease="in_out"),
+      53.75: dict(ease="in_out"),
+      56.15: dict(ease="in_out"),
+      59.20: dict(ease="in_out")}
 EASE = {"in_out": smooth, "expo": lambda u: 1.0 if u >= 1 else 1 - 2 ** (-10 * u), "in": lambda u: u ** 3}
 HANDHELD = {0.00: 0.012, 18.65: 0.025, 21.85: 0.02, 32.90: 0.018, 36.85: 0.016}
-SMOOTH = {15.35, 38.60, 39.60, 41.85, 44.75, 46.75, 51.70, 54.10}
+SMOOTH = {15.35, 38.60, 39.60, 41.85, 44.20, 46.80, 48.75, 51.10, 53.75, 56.15}
 FREEZE = {39.60}
 ORIG = {"room": (0, 0, 0), "yard": (X2, 0, 0), "coast": (X3, 0, 0), "light": (X4, 0, 0)}
 
@@ -1483,21 +1483,21 @@ for t0_, t1_ in F_LINES:
         e = min(1.0, env(fr) * 1.2) if t0_ <= T(fr) <= t1_ else 0.0
         FMOUTH.rotation_euler = (0, 0.16 * e, 0)
         FMOUTH.keyframe_insert("rotation_euler", frame=L(fr))
-for fr in list(run(0.0, 36.6, 2)) + list(run(57.0, END_T + 0.3, 2)):
+for fr in list(run(0.0, 36.6, 2)) + list(run(59.0, END_T + 0.3, 2)):
     t = T(fr)
     talk_ = max((min(1.0, env(fr) * 1.2) if a_ <= t <= b_ else 0.0) for a_, b_ in F_LINES)
     trem = 0.012 * math.sin(t * 41) * bump(t, 26.5, 35.1)
-    dead = smooth((t - 35.9) / 0.5) if t < 57.0 else 0.0
+    dead = smooth((t - 35.9) / 0.5) if t < 59.0 else 0.0
     FHEAD.rotation_euler = (0, -0.3 + 0.05 * talk_ + 0.015 * math.sin(t * 1.1) + trem - 0.26 * dead + 0.08 * bump(t, 26.5, 35.1), 0)
     FHEAD.keyframe_insert("rotation_euler", frame=L(fr))
 FMOUTH.rotation_euler = (0, 0, 0)
 FMOUTH.keyframe_insert("rotation_euler", frame=L(q(35.4)))
-FMOUTH.keyframe_insert("rotation_euler", frame=L(q(57.0)))
+FMOUTH.keyframe_insert("rotation_euler", frame=L(q(59.0)))
 
 # --- the sons
 for s_ in SONS:
     s_.breathe(0, 36.7)
-    s_.breathe(57.0, END_T + 0.5)
+    s_.breathe(59.0, END_T + 0.5)
     for i_ in (0, 1):
         s_.arm(i_, [(0, 4)]); s_.elbow(i_, [(0, -5)])
 S1.talk(8.53, 10.31, gain=1.2)
@@ -1505,15 +1505,15 @@ S1.elbow(1, [(8.5, -5), (8.8, 40), (10.2, 38), (10.6, -5)])                # a h
 S1.arm(1, [(8.5, 4), (8.8, 14), (10.2, 12), (10.6, 4)])
 S1.head_keys([(0, 0, -0.01, -3), (8.5, 0, -0.01, -3), (8.9, 0, 0.004, 0), (10.4, 0, 0.0, 0),
               (18.8, 0, 0.0, 0), (19.05, 0, 0.014, 5), (21.0, 0, 0.01, 3),
-              (26.6, 0, -0.012, -4), (35.0, 0, -0.012, -4), (36.0, 0, -0.02, -8), (57.0, 0, -0.01, -3)])
+              (26.6, 0, -0.012, -4), (35.0, 0, -0.012, -4), (36.0, 0, -0.02, -8), (59.0, 0, -0.01, -3)])
 S2.head_keys([(0, 0, -0.012, 2), (18.8, 0, -0.012, 2), (19.1, 0, 0.012, -4), (21.9, 0, 0.01, -3), (22.3, 0.0, 0.004, 7), (24.2, 0, 0.004, 6),
-              (26.6, 0, -0.012, 2), (35.8, 0, -0.012, 2), (36.2, 0, -0.02, 4), (57.0, 0, -0.012, 2)])
+              (26.6, 0, -0.012, 2), (35.8, 0, -0.012, 2), (36.2, 0, -0.02, 4), (59.0, 0, -0.012, 2)])
 S3.head_keys([(0, 0, -0.01, 3), (18.8, 0, -0.01, 3), (19.15, 0, 0.012, 6), (21.9, 0, 0.01, 4), (22.35, 0.0, 0.004, -7), (24.2, 0, 0.004, -6),
-              (26.6, 0, -0.012, 3), (35.8, 0, -0.012, 3), (36.2, 0, -0.018, 5), (57.0, 0, -0.01, 3)])
-S2.arm(1, [(35.9, 4), (36.3, 20), (57.0, 20), (57.05, 4)])                 # a hand to his face when his father dies
-S2.elbow(1, [(35.9, -5), (36.3, -150), (57.0, -150), (57.05, -5)])
+              (26.6, 0, -0.012, 3), (35.8, 0, -0.012, 3), (36.2, 0, -0.018, 5), (59.0, 0, -0.01, 3)])
+S2.arm(1, [(35.9, 4), (36.3, 20), (59.0, 20), (59.05, 4)])                 # a hand to his face when his father dies
+S2.elbow(1, [(35.9, -5), (36.3, -150), (59.0, -150), (59.05, -5)])
 # curtains: a slow drift, then the wind on "scatter me in the wind" (the lamp flame bends with it)
-for fr in list(run(0.0, 36.6, 2)) + list(run(57.0, END_T + 0.3, 2)):
+for fr in list(run(0.0, 36.6, 2)) + list(run(59.0, END_T + 0.3, 2)):
     t = T(fr)
     g = bump(t, 24.3, 26.4, 0.35)
     for k_, c_ in enumerate(CURTAINS):
@@ -1525,7 +1525,7 @@ for fr in list(run(0.0, 36.6, 2)) + list(run(57.0, END_T + 0.3, 2)):
     LAMP_FL.keyframe_insert("scale", frame=L(fr))
     LAMP_FL.keyframe_insert("rotation_euler", frame=L(fr))
 for ob_ in (LAMP_FL, LAMP_GL):
-    WIN[ob_] = [(0.0, 36.5), (57.0, 200.0)]
+    WIN[ob_] = [(0.0, 36.5), (59.0, 200.0)]
 ekeys(LAMP_GE, [(18.6, 0.9), (18.75, 1.6), (19.6, 0.9)])
 
 # --- the night: fire behind the wall, smoke and sparks; the sons watch with their backs to us
@@ -1534,7 +1534,9 @@ for s_ in SONS_Y:
     for i_ in (0, 1):
         s_.arm(i_, [(36.8, 4)]); s_.elbow(i_, [(36.8, -5)])
 SONS_Y[1].head_keys([(36.8, 0, -0.012, 0)])
-ekeys(FIRE_GE, [(36.85, 0.0), (37.6, 1.3)])
+ekeys(FIRE_GE, [(36.85, 0.6), (37.6, 1.3)])
+for ob_ in FIRE_GL:
+    kit.key(ob_, "scale", [(L(q(36.85)), (0.05, 0.05, 0.05)), (L(q(37.6)), (1, 1, 1))], ease="out")
 ekeys(FLAME_E, [(36.85, 0.0), (37.3, 2.2)])
 ekeys(FLAME_E2, [(36.85, 0.0), (37.3, 1.8)])
 for fr in run(36.8, 38.7):
@@ -1578,8 +1580,6 @@ for i_, a_ in enumerate(ASH):
     else:
         dst = (X3 + random.uniform(-14, -1), random.uniform(3, 22), random.uniform(0.5, 4.0))
     t_i, dur, ph = 38.6 + random.uniform(0, 0.35), random.uniform(1.0, 1.5), random.uniform(0, 6.28)
-    fin_ = (G[0] + random.uniform(-0.2, 0.2), G[1] + random.uniform(-0.1, 0.1), random.uniform(0.1, 1.8))
-    g_i, gdur = 41.9 + random.uniform(0, 0.4), random.uniform(1.9, 2.3)
 
     def scat(t):
         u = max(0.0, min(1.0, (tw(t) - t_i) / dur))
@@ -1588,42 +1588,25 @@ for i_, a_ in enumerate(ASH):
                 SRC[2] + (dst[2] - SRC[2]) * e + 1.2 * math.sin(math.pi * u))
     p1 = scat(41.85)
     keys = []
-    for fr in run(38.6, 44.8, 2):
+    for fr in run(38.6, 44.3, 2):
         t = T(fr)
         if t < 41.85:
             p = scat(t)
-        else:
-            e = smooth((t - g_i) / gdur)
-            ang = ph + 5.0 * (1 - e)
-            sw = 2.0 * e * (1 - e)
-            p = (p1[0] + (fin_[0] - p1[0]) * e + sw * math.cos(ang), p1[1] + (fin_[1] - p1[1]) * e + sw * math.sin(ang), p1[2] + (fin_[2] - p1[2]) * e)
+        else:                                          # after the freeze the wind carries it off and it thins to nothing
+            k = t - 41.85
+            p = (p1[0] + 2.2 * k, p1[1] + 1.2 * k, p1[2] + 0.4 * k + 0.2 * math.sin(k * 3 + ph))
         keys.append((L(fr), p))
     if keys:
         kit.key(a_, "location", keys, ease="linear")
-    kit.key(a_, "scale", [(L(q(44.35)), (1, 1, 1)), (L(q(44.75)), (0.1, 0.1, 0.1))])
-    WIN[a_] = [(t_i, 44.75)]
-ekeys(COLUMN_E, [(42.3, 0.0), (44.6, 1.4), (45.4, 0.6)])
-ekeys(FLASH_E, [(44.55, 0.0), (44.75, 3.0), (45.4, 0.0)])
-FATHER_C.window([(44.72, 200.0)])
-FATHER_C.breathe(44.7, 46.8)
-for i_ in (0, 1):
-    FATHER_C.arm(i_, [(44.7, 4)]); FATHER_C.elbow(i_, [(44.7, -5)])
-FATHER_C.head_keys([(44.7, 0, 0.0, 0), (45.3, 0, 0.0, 0), (45.9, 0, -0.012, -5)])
+    kit.key(a_, "scale", [(L(q(42.2)), (1, 1, 1)), (L(q(44.2)), (0.05, 0.05, 0.05))])
+    WIN[a_] = [(t_i, 44.2)]
+for w_ in WAVES:                                      # the sea moves
+    x0_, y0_, z0_ = w_.location
+    kit.key(w_, "location", [(L(q(38.6)), (x0_, y0_, z0_)), (L(q(59.2)), (x0_ - 3.0, y0_ - 1.2, z0_))], ease="linear")
+for ob_ in (SUN, SUNW):                                # an unlit glow card reads dark, so the sun is hidden until it breaks through, then grows
+    WIN[ob_] = [(53.75, 200.0)]
+    kit.key(ob_, "scale", [(L(q(53.75)), (0.02, 0.02, 0.02)), (L(q(55.6)), (1, 1, 1))], ease="out")
 
-# --- before his Lord: head bowed, hands folded; he answers; the light warms when he is forgiven
-FATHER_L.breathe(46.7, 57.3)
-for i_ in (0, 1):
-    FATHER_L.arm(i_, [(46.7, 10)]); FATHER_L.elbow(i_, [(46.7, -118)])
-FATHER_L.head_keys([(46.7, 0, -0.014, -6), (49.0, 0, -0.014, -6), (51.2, 0, -0.016, -7), (52.0, 0, -0.016, -7), (53.2, 0, -0.006, -2)])
-FATHER_L.talk(49.14, 51.17, gain=1.2)
-ekeys(WARM_E, [(51.8, 0.0), (53.2, 0.8)])
-ekeys(BEAM_E, [(51.8, 1.0), (53.2, 1.4)])
-for fr in run(46.7, 57.3, 3):
-    t = T(fr)
-    for i_, m_ in enumerate(MOTES):
-        x0_ = X4 - 1.1 + 2.2 * ((i_ * 0.37) % 1.0)
-        m_.location = (x0_ + 0.06 * math.sin(t * 0.7 + i_), -0.6 + 1.5 * ((i_ * 0.61) % 1.0), 0.2 + ((i_ * 0.29 + (t - 46.7) * 0.05) % 1.0) * 3.3)
-        m_.keyframe_insert("location", frame=L(fr))
 
 # ================================================================ views: each man shows the drawing that matches the camera's angle to him
 def runs(seq):
@@ -1778,14 +1761,11 @@ def lkey(name, keys, interp=None):
 
 
 # the room dims while his sins are told, flares at "burn me", goes dark when he dies, and is lit again for the loop
-lkey("RoomAmb", [(15.4, 1.0), (17.4, 0.55), (18.6, 0.55), (18.75, 1.0), (35.9, 1.0), (36.6, 0.4), (57.0, 0.4), (57.5, 1.0)])
-lkey("RLamp", [(15.4, 1.4), (17.4, 0.9), (18.6, 0.9), (18.75, 2.2), (19.6, 1.4), (35.9, 1.4), (36.5, 0.0), (57.0, 0.0), (57.5, 1.4)])
+lkey("RoomAmb", [(15.4, 1.0), (17.4, 0.55), (18.6, 0.55), (18.75, 1.0), (35.9, 1.0), (36.6, 0.4), (59.0, 0.4), (59.5, 1.0)])
+lkey("RLamp", [(15.4, 1.4), (17.4, 0.9), (18.6, 0.9), (18.75, 2.2), (19.6, 1.4), (35.9, 1.4), (36.5, 0.0), (59.0, 0.0), (59.5, 1.4)])
 lkey("Fire", [(36.85, 0.0), (37.7, 2.6)])
 lkey("YardAmb", [(36.85, 1.0), (37.7, 1.15)])
-lkey("CoastAmb", [(38.6, 1.0), (41.9, 1.0), (44.6, 0.8)])
-lkey("Gather", [(42.3, 0.0), (44.6, 2.2), (45.3, 1.2)])
-lkey("Halo", [(51.8, 0.0), (53.2, 1.6)])
-lkey("LightAmb", [(51.8, 1.0), (53.2, 1.6)])
+lkey("CoastAmb", [(38.6, 1.0), (53.8, 1.0), (55.6, 1.25)])
 
 for fc_ in (LF.animation_data.action.fcurves if LF.animation_data and LF.animation_data.action and hasattr(LF.animation_data.action, "fcurves") else []):
     for kp_ in fc_.keyframe_points:
