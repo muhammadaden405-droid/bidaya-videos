@@ -72,7 +72,7 @@ for k_, P_ in enumerate(FISHT):
 for P_, (x_, y_) in zip(GMEN, ((1.5, 5.6), (2.4, 5.9), (0.7, 5.9))):
     P_.window([(55.0, 69.85)])
     P_.walk(55.4, 56.1, (x_, y_ - 1.5, 0), (x_, y_, 0), period=0.6)
-    move(P_, [(55.0, (x_, y_ - 1.5, 0)), (55.38, (x_, y_ - 1.5, 0))])
+    move(P_, [(55.0, (x_, y_ - 1.5, 0)), (55.38, (x_, y_ - 1.5, 0)), (56.1, (x_, y_, 0))])   # (pinned: walks key only a chunk's own frames)
     P_.breathe(56.1, 69.9)
     for i_ in (0, 1):
         P_.arm(i_, [(55.0, 4)]); P_.elbow(i_, [(55.0, -5)])
@@ -92,6 +92,7 @@ for i_, (root_, H_, body_, sh_) in enumerate(APES):
         ks_.append((L(fr), (x_, y_, 0.04 * abs(math.sin(u * 7 * math.pi)))))
         ss_.append((L(fr), (x_, y_, 0.012)))
     ks_.append((L(q(59.2 + 0.2 * i_)), (x1_, y1_, 0)))
+    ss_ = [(L(q(56.2 + 0.25 * i_)), (x0_, y0_, 0.012))] + ss_ + [(L(q(59.2 + 0.2 * i_)), (x1_, y1_, 0.012))]
     kit.key(root_, "location", ks_, ease="linear")
     if ss_:
         kit.key(sh_, "location", ss_, ease="linear")

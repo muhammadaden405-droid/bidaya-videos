@@ -656,9 +656,9 @@ class Rig:
                 layered(name + "HeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
                                             (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
                                             (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
-                                            (NAPE_HAIR, flat(hair or beard or "#2B1A12")), (TURBAN_BACK, wrap)]
-                        + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal.get("wrap_d", "#D8CFC0"), 0.92))) for b in TURBAN_BANDS]
-                        + [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)], H, 0.006)
+                                            (NAPE_HAIR, flat(hair or beard or "#2B1A12")), ((ell(0, 0.0, 0.135, 0.17) if pal.get("bare") else TURBAN_BACK), (flat(hair or beard or "#2B1A12") if pal.get("bare") else wrap))]
+                        + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal.get("wrap_d", "#D8CFC0"), 0.92))) for b in TURBAN_BANDS if not pal.get("bare")]
+                        + ([] if pal.get("bare") else [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)]), H, 0.006)
             self.mouth = pivot(name + "Mouth", (0, 0, 0), H)
         elif view == "front":
             self.feet = [pivot(name + "FootL", (0, 0, 0), P), pivot(name + "FootR", (0, 0, 0), P)]
@@ -698,7 +698,7 @@ class Rig:
             elif turban:
                 piece(name + "TurbanTail", TURBAN_TAIL, 0.006, flat(pal.get("wrap_d", "#D8CFC0")), H)
             else:
-                piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H)
+                piece(name + "HairBack", ell(0, 0.0, 0.127, 0.16, -0.3, math.pi + 0.3), 0.004, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H)
             if not hood:
                 for ex in (-0.118, 0.122):
                     piece(name + f"Ear{ex}", ell(ex, -0.005, 0.022, 0.034), 0.002, skin_d, H)
@@ -707,7 +707,7 @@ class Rig:
                 piece(name + "Shade", ell(0.0, -0.01, 0.118, 0.142, 0.12, math.pi - 0.12, 16) + ell(0.0, 0.075, 0.112, 0.05, math.pi - 0.12, 0.12, 12),
                       -0.002, skin_d, H)
             else:
-                piece(name + "Shade", BRIM_SHADE, -0.002, skin_d, H)        # shadow under the turban over the eyes: no eyes drawn
+                piece(name + "Shade", curve([(-0.11, 0.042), (0.0, 0.052), (0.11, 0.042), (0.108, 0.012), (0.05, 0.02), (0.0, 0.026), (-0.05, 0.02), (-0.108, 0.012)], 6) if pal.get("bare") else BRIM_SHADE, -0.002, skin_d, H)        # shadow under the turban over the eyes: no eyes drawn
             piece(name + "Nose", NOSE, -0.003, skin_d, H)
             if beard:
                 piece(name + "Beard", BEARD_SHORT if short_beard else BEARD_LONG, -0.004, flat(beard), H)
@@ -720,7 +720,7 @@ class Rig:
                 layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)],
                         H, -0.0068, step=-0.0003)
             else:
-                piece(name + "Brow", ell(0, 0.01, 0.165, 0.185, 0.35, math.pi - 0.35) + ell(0.015, 0.0, 0.12, 0.125, math.pi - 0.35, 0.35), -0.006, wrap, H)
+                piece(name + "HairCap", ell(0, 0.005, 0.124, 0.15, 0.1, math.pi - 0.1) + ell(0, 0.055, 0.1, 0.06, math.pi - 0.1, 0.1), -0.006, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "Brow", ell(0, 0.01, 0.165, 0.185, 0.35, math.pi - 0.35) + ell(0.015, 0.0, 0.12, 0.125, math.pi - 0.35, 0.35), -0.006, wrap, H)
             self.mouth = pivot(name + "Mouth", (0.0, -0.008, -0.096), H)
             piece(name + "MouthIn", MOUTH_SHAPE, 0.0, flat("#3A1612"), self.mouth)
             piece(name + "Lip", LIP_LINE, -0.0005, flat("#6A2A22"), self.mouth)
@@ -757,13 +757,13 @@ class Rig:
         if view == "side" and not hood:
             P, H = self.inner, self.head
             piece(name + "Hair", ell(-0.045, -0.02, 0.1, 0.12), 0.004, flat(hair or beard or "#2B1A12"), H)
-            piece(name + "TurbanTail", TAIL_S, 0.006, flat(wd), H)
+            None if pal.get("bare") else piece(name + "TurbanTail", TAIL_S, 0.006, flat(wd), H)
             piece(name + "Face", FACE_S, 0.0, skin, H)
             piece(name + "Ear", ell(-0.02, -0.015, 0.024, 0.036), -0.0015, skin_d, H)
             piece(name + "Nose", curve([(0.12, 0.012), (0.158, -0.03), (0.165, -0.048), (0.13, -0.052), (0.12, -0.03)], 3), -0.001, skin, H)
             piece(name + "Shade", ell(0.07, 0.03, 0.075, 0.04), -0.002, skin_d, H)
-            piece(name + "Turban", TURBAN_S, -0.006, wrap, H)
-            layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)], H, -0.0068, step=-0.0003)
+            piece(name + "HairCapS", ell(-0.01, 0.0, 0.13, 0.14, 0.45, math.pi + 0.5) + [(-0.06, -0.03), (0.0, 0.04), (0.06, 0.06)], -0.0012, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "Turban", TURBAN_S, -0.006, wrap, H)
+            None if pal.get("bare") else layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)], H, -0.0068, step=-0.0003)
             if beard:
                 piece(name + "Beard", BEARD_SIDE if short_beard else BEARD_SIDE_L, -0.004, flat(beard), H)
             self.mouth = pivot(name + "Mouth", (0.10, -0.008, -0.08), H)
@@ -1158,11 +1158,11 @@ def palx(robe, robe_d, wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#8A5A3C", skin_d=
 
 
 WARNER_P = palx("#E4DCCB", "#C6BCA8", wrap="#F4F0E6", wrap_d="#D8D2C4", belt="#8A7A60")
-CLIMB_P = palx("#5A6E8A", "#46586E", skin="#94603E", skin_d="#62402A", belt="#2A3446")
-WC_P = [palx("#6A7A5A", "#525E46", skin="#86583A", skin_d="#5A3A26"), palx("#8A6E4A", "#6E5638", skin="#9A6A48", skin_d="#6A4630")]
-FISH_P = [palx("#3E5E7A", "#2E4A62", skin="#7E5236", skin_d="#553620", belt="#1C2A40"), palx("#7A3E2E", "#5E2E22", skin="#A0704C", skin_d="#6E4A32"),
-          palx("#5A5A3A", "#46462C", skin="#8A5A3C", skin_d="#5E3A28")]
-OTHER_P = [palx("#4A4A6A", "#383852"), palx("#7A6430", "#5E4C24", skin="#9A6A48", skin_d="#6A4630")]
+CLIMB_P = palx("#5A6E8A", "#46586E", wrap="#D08A3A", wrap_d="#A0662A", skin="#94603E", skin_d="#62402A", belt="#2A3446")
+WC_P = [palx("#6A7A5A", "#525E46", wrap="#2E3E62", wrap_d="#202C48", skin="#86583A", skin_d="#5A3A26"), palx("#8A6E4A", "#6E5638", wrap="#F0E8D4", wrap_d="#A84A38", skin="#9A6A48", skin_d="#6A4630")]
+FISH_P = [palx("#3E5E7A", "#2E4A62", wrap="#EDE6D6", wrap_d="#4A6A90", skin="#7E5236", skin_d="#553620", belt="#1C2A40"), palx("#7A3E2E", "#5E2E22", wrap="#8A7A62", wrap_d="#6E604C", skin="#A0704C", skin_d="#6E4A32"),
+          dict(palx("#5A5A3A", "#46462C", wrap="#B0563A", wrap_d="#84402A", skin="#8A5A3C", skin_d="#5E3A28"), bare=True)]
+OTHER_P = [palx("#4A4A6A", "#383852", wrap="#4A6A4E", wrap_d="#36503A"), dict(bare=True, **palx("#7A6430", "#5E4C24", wrap="#C8B89A", wrap_d="#7A5A3A", skin="#9A6A48", skin_d="#6A4630"))]
 APE_C = "#1A1512"
 
 
@@ -1174,15 +1174,20 @@ def ape(name, loc, s=1.0, facing=1):
     inn.scale = (facing * s, s, s)
     m = flat(APE_C)
     body = pivot(name + "Body", (0, 0, 0), inn)
-    piece(name + "Torso", curve([(-0.3, 0.38), (-0.26, 0.6), (-0.08, 0.74), (0.14, 0.76), (0.28, 0.66), (0.32, 0.5), (0.22, 0.36), (0.0, 0.3)], 4), 0.0, m, body)
-    piece(name + "LegB", [(-0.3, 0.42), (-0.16, 0.36), (-0.12, 0.18), (-0.06, 0.0), (-0.2, 0.0), (-0.26, 0.16), (-0.36, 0.3)], 0.001, m, body)
-    piece(name + "LegF", [(-0.12, 0.4), (0.02, 0.34), (0.02, 0.16), (0.08, 0.0), (-0.06, 0.0), (-0.1, 0.18)], -0.001, m, body)
-    piece(name + "ArmB", [(0.14, 0.68), (0.24, 0.62), (0.34, 0.3), (0.4, 0.03), (0.47, 0.0), (0.33, 0.0), (0.26, 0.28), (0.1, 0.58)], 0.002, m, body)
-    piece(name + "ArmF", [(0.2, 0.7), (0.3, 0.64), (0.42, 0.32), (0.5, 0.04), (0.58, 0.0), (0.44, 0.0), (0.34, 0.3), (0.16, 0.62)], -0.002, m, body)
-    H = pivot(name + "Head", (0.26, 0.0, 0.72), body)
-    piece(name + "Skull", ell(0.06, 0.08, 0.12, 0.115, n=16), -0.001, m, H)
-    piece(name + "Muzzle", ell(0.16, 0.03, 0.075, 0.06, n=12), -0.0012, m, H)
-    piece(name + "Brow", ell(0.12, 0.12, 0.08, 0.035, n=10), -0.0011, m, H)
+    # a chimp-like profile, knuckle-walking: long straight front arms, shoulders high, the back sloping down to a low rump,
+    # short bent hind legs, a low head thrust forward with a heavy brow and a jutting muzzle
+    piece(name + "Torso", curve([(-0.34, 0.48), (-0.26, 0.62), (-0.08, 0.76), (0.1, 0.84), (0.24, 0.8), (0.3, 0.66), (0.22, 0.5),
+                                 (0.02, 0.4), (-0.26, 0.38)], 4), 0.0, m, body)
+    piece(name + "LegB", [(-0.36, 0.48), (-0.2, 0.44), (-0.1, 0.26), (-0.04, 0.06), (0.06, 0.0), (-0.16, 0.0), (-0.18, 0.08), (-0.24, 0.24), (-0.36, 0.34)], 0.001, m, body)
+    piece(name + "LegF", [(-0.24, 0.46), (-0.08, 0.42), (0.0, 0.24), (0.06, 0.05), (0.14, 0.0), (-0.06, 0.0), (-0.08, 0.08), (-0.12, 0.24), (-0.22, 0.36)], -0.001, m, body)
+    piece(name + "ArmB", [(0.04, 0.8), (0.2, 0.8), (0.27, 0.42), (0.33, 0.07), (0.38, 0.0), (0.22, 0.0), (0.2, 0.08), (0.15, 0.42)], 0.002, m, body)
+    piece(name + "ArmF", [(0.1, 0.78), (0.26, 0.76), (0.34, 0.42), (0.42, 0.07), (0.47, 0.0), (0.31, 0.0), (0.29, 0.08), (0.21, 0.42)], -0.002, m, body)
+    piece(name + "Neck", [(0.12, 0.84), (0.26, 0.83), (0.36, 0.78), (0.38, 0.68), (0.3, 0.62), (0.16, 0.66)], -0.0005, m, body)
+    H = pivot(name + "Head", (0.28, 0.0, 0.74), body)
+    piece(name + "Skull", ell(0.07, 0.0, 0.1, 0.1, n=18), -0.001, m, H)
+    piece(name + "Muzzle", ell(0.15, -0.045, 0.085, 0.06, n=14), -0.0012, m, H)
+    piece(name + "Brow", ell(0.12, 0.045, 0.075, 0.032, n=10), -0.0011, m, H)
+    piece(name + "Ear", ell(0.02, 0.02, 0.035, 0.045, n=10), -0.0013, m, H)
     sm_ = soft_glow("#0A0604", 0.0, name + "Shadow", power=1.2, alpha=0.5)[0]
     sh_ = card(name + "Shadow", 0.9 * s, 0.4 * s, (loc[0], loc[1], 0.012), sm_, upright=False)
     return root, H, body, sh_
@@ -1259,14 +1264,14 @@ for i, x_ in enumerate((0.6, 3.0)):
 # people in the town
 CLIMBER = Person("Climber", (-1.5, 3.7, 0), CLIMB_P, yaw=90, turban=True, beard="#1E1410", short_beard=True)
 WARNER = Person("Warner", (-0.6, 3.2, 0), WARNER_P, yaw=0, turban=True, beard="#E6E2DA")
-WCOMP = [Person("WComp0", (-1.4, 3.6, 0), WC_P[0], yaw=10, turban=True, beard="#2B1A12"),
+WCOMP = [Person("WComp0", (-1.4, 3.6, 0), WC_P[0], yaw=10, turban=False, beard="#2B1A12"),
          Person("WComp1", (-1.2, 2.6, 0), WC_P[1], yaw=-10, turban=True, beard="#1A120C", short_beard=True)]
-FISHT = [Person(f"FishT{i}", (3.2 + 0.9 * i, 3.4 - 0.4 * (i % 2), 0), FISH_P[i], yaw=180, turban=(i != 1), hood=(i == 1), beard="#1E1410", short_beard=(i == 2))
+FISHT = [Person(f"FishT{i}", (3.2 + 0.9 * i, 3.4 - 0.4 * (i % 2), 0), FISH_P[i], yaw=180, turban=(i == 0), hood=(i == 1), beard="#1E1410", short_beard=(i == 2))
          for i in range(3)]
-OTHERS = [Person(f"Other{i}", (-3.6 + 0.8 * i, 1.8 + 0.3 * i, 0), OTHER_P[i], yaw=-35 + 20 * i, turban=True, beard="#2B1A12", short_beard=bool(i)) for i in range(2)]
+OTHERS = [Person(f"Other{i}", (-3.6 + 0.8 * i, 1.8 + 0.3 * i, 0), OTHER_P[i], yaw=-35 + 20 * i, turban=(i == 0), beard="#2B1A12", short_beard=bool(i)) for i in range(2)]
 # at dawn, after the apes are seen: the warner and two of his people at the open gate, facing into the yard
 GMEN = [Person("WarnerG", (1.5, 5.6, 0), WARNER_P, yaw=90, turban=True, beard="#E6E2DA"),
-        Person("WCompG0", (2.4, 5.9, 0), WC_P[0], yaw=80, turban=True, beard="#2B1A12"),
+        Person("WCompG0", (2.4, 5.9, 0), WC_P[0], yaw=80, turban=False, beard="#2B1A12"),
         Person("WCompG1", (0.7, 5.9, 0), WC_P[1], yaw=100, turban=True, beard="#1A120C", short_beard=True)]
 # the apes: start in the yard behind the wall
 APE_POS = [(0.6, 7.6, 1), (1.9, 8.1, -1), (3.0, 7.3, -1), (-0.8, 8.3, 1), (2.6, 9.0, -1), (-2.0, 7.2, 1)]
@@ -1342,7 +1347,7 @@ for i, bx_ in enumerate((-1.6, 1.5, 4.2)):
     for j in range(5):
         wall_poly(f"BasketFish{i}{j}", ell(-0.22 + 0.11 * j, 0.47, 0.09, 0.05, n=10), 0.005, flat("#B4C0C8")).parent = b_
     BASKETS.append(b_)
-SEAFISHERS = [Person(f"SeaFisher{i}", (X2 - 0.9 + 0.9 * i, 1.6 + 0.3 * (i % 2), 0), FISH_P[i], yaw=-90 + (-25, 0, 25)[i], turban=(i != 1), hood=(i == 1),
+SEAFISHERS = [Person(f"SeaFisher{i}", (X2 - 0.9 + 0.9 * i, 1.6 + 0.3 * (i % 2), 0), FISH_P[i], yaw=-90 + (-25, 0, 25)[i], turban=(i == 0), hood=(i == 1),
                      beard="#1E1410", short_beard=(i == 2)) for i in range(3)]
 close_set("sea")
 
@@ -1375,7 +1380,7 @@ SHOTS = [
     (51.00, "town", (-2.5, 4.25, 4.15), (-2.4, 4.35, 4.2), (-1.5, 4.8, 3.82), (-1.5, 4.8, 3.78), 42),         # N7 then he looked down
     (52.55, "town", (-1.5, 5.0, 4.35), (-1.3, 5.4, 4.1), (0.4, 8.2, 0.5), (0.6, 8.0, 0.5), 28),                # they were apes
     (54.95, "town", (2.0, 0.6, 1.4), (2.0, 1.3, 1.4), (1.8, 6.5, 1.1), (1.8, 6.5, 1.0), 30),                   # N8 they opened the doors
-    (56.15, "town", (2.2, 9.6, 1.5), (2.0, 9.2, 1.5), (1.7, 5.6, 1.2), (1.7, 5.6, 1.2), 30),                   # the apes knew their relatives
+    (56.15, "town", (2.2, 9.3, 1.5), (2.0, 9.0, 1.5), (1.7, 5.6, 1.2), (1.7, 5.6, 1.2), 30),                   # the apes knew their relatives
     (59.25, "town", (3.9, 6.1, 1.0), (3.75, 6.2, 1.0), (2.3, 6.1, 0.9), (2.3, 6.1, 0.9), 36),                  # came to them, smelled their clothes, wept
     (62.65, "town", (1.45, 7.3, 1.45), (1.45, 7.1, 1.48), (1.5, 5.6, 1.58), (1.5, 5.6, 1.58), 42),             # W2 didn't we forbid you?
     (64.20, "town", (2.7, 7.6, 1.25), (2.6, 7.45, 1.22), (1.5, 6.3, 0.85), (1.5, 6.3, 0.85), 36),            # N9 they nodded: yes
@@ -1554,7 +1559,7 @@ for k_, P_ in enumerate(FISHT):
 for P_, (x_, y_) in zip(GMEN, ((1.5, 5.6), (2.4, 5.9), (0.7, 5.9))):
     P_.window([(55.0, 69.85)])
     P_.walk(55.4, 56.1, (x_, y_ - 1.5, 0), (x_, y_, 0), period=0.6)
-    move(P_, [(55.0, (x_, y_ - 1.5, 0)), (55.38, (x_, y_ - 1.5, 0))])
+    move(P_, [(55.0, (x_, y_ - 1.5, 0)), (55.38, (x_, y_ - 1.5, 0)), (56.1, (x_, y_, 0))])   # (pinned: walks key only a chunk's own frames)
     P_.breathe(56.1, 69.9)
     for i_ in (0, 1):
         P_.arm(i_, [(55.0, 4)]); P_.elbow(i_, [(55.0, -5)])
@@ -1574,6 +1579,7 @@ for i_, (root_, H_, body_, sh_) in enumerate(APES):
         ks_.append((L(fr), (x_, y_, 0.04 * abs(math.sin(u * 7 * math.pi)))))
         ss_.append((L(fr), (x_, y_, 0.012)))
     ks_.append((L(q(59.2 + 0.2 * i_)), (x1_, y1_, 0)))
+    ss_ = [(L(q(56.2 + 0.25 * i_)), (x0_, y0_, 0.012))] + ss_ + [(L(q(59.2 + 0.2 * i_)), (x1_, y1_, 0.012))]
     kit.key(root_, "location", ks_, ease="linear")
     if ss_:
         kit.key(sh_, "location", ss_, ease="linear")

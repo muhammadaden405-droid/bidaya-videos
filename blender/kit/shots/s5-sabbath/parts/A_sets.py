@@ -5,11 +5,11 @@ def palx(robe, robe_d, wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#8A5A3C", skin_d=
 
 
 WARNER_P = palx("#E4DCCB", "#C6BCA8", wrap="#F4F0E6", wrap_d="#D8D2C4", belt="#8A7A60")
-CLIMB_P = palx("#5A6E8A", "#46586E", skin="#94603E", skin_d="#62402A", belt="#2A3446")
-WC_P = [palx("#6A7A5A", "#525E46", skin="#86583A", skin_d="#5A3A26"), palx("#8A6E4A", "#6E5638", skin="#9A6A48", skin_d="#6A4630")]
-FISH_P = [palx("#3E5E7A", "#2E4A62", skin="#7E5236", skin_d="#553620", belt="#1C2A40"), palx("#7A3E2E", "#5E2E22", skin="#A0704C", skin_d="#6E4A32"),
-          palx("#5A5A3A", "#46462C", skin="#8A5A3C", skin_d="#5E3A28")]
-OTHER_P = [palx("#4A4A6A", "#383852"), palx("#7A6430", "#5E4C24", skin="#9A6A48", skin_d="#6A4630")]
+CLIMB_P = palx("#5A6E8A", "#46586E", wrap="#D08A3A", wrap_d="#A0662A", skin="#94603E", skin_d="#62402A", belt="#2A3446")
+WC_P = [palx("#6A7A5A", "#525E46", wrap="#2E3E62", wrap_d="#202C48", skin="#86583A", skin_d="#5A3A26"), palx("#8A6E4A", "#6E5638", wrap="#F0E8D4", wrap_d="#A84A38", skin="#9A6A48", skin_d="#6A4630")]
+FISH_P = [palx("#3E5E7A", "#2E4A62", wrap="#EDE6D6", wrap_d="#4A6A90", skin="#7E5236", skin_d="#553620", belt="#1C2A40"), palx("#7A3E2E", "#5E2E22", wrap="#8A7A62", wrap_d="#6E604C", skin="#A0704C", skin_d="#6E4A32"),
+          dict(palx("#5A5A3A", "#46462C", wrap="#B0563A", wrap_d="#84402A", skin="#8A5A3C", skin_d="#5E3A28"), bare=True)]
+OTHER_P = [palx("#4A4A6A", "#383852", wrap="#4A6A4E", wrap_d="#36503A"), dict(bare=True, **palx("#7A6430", "#5E4C24", wrap="#C8B89A", wrap_d="#7A5A3A", skin="#9A6A48", skin_d="#6A4630"))]
 APE_C = "#1A1512"
 
 
@@ -21,15 +21,20 @@ def ape(name, loc, s=1.0, facing=1):
     inn.scale = (facing * s, s, s)
     m = flat(APE_C)
     body = pivot(name + "Body", (0, 0, 0), inn)
-    piece(name + "Torso", curve([(-0.3, 0.38), (-0.26, 0.6), (-0.08, 0.74), (0.14, 0.76), (0.28, 0.66), (0.32, 0.5), (0.22, 0.36), (0.0, 0.3)], 4), 0.0, m, body)
-    piece(name + "LegB", [(-0.3, 0.42), (-0.16, 0.36), (-0.12, 0.18), (-0.06, 0.0), (-0.2, 0.0), (-0.26, 0.16), (-0.36, 0.3)], 0.001, m, body)
-    piece(name + "LegF", [(-0.12, 0.4), (0.02, 0.34), (0.02, 0.16), (0.08, 0.0), (-0.06, 0.0), (-0.1, 0.18)], -0.001, m, body)
-    piece(name + "ArmB", [(0.14, 0.68), (0.24, 0.62), (0.34, 0.3), (0.4, 0.03), (0.47, 0.0), (0.33, 0.0), (0.26, 0.28), (0.1, 0.58)], 0.002, m, body)
-    piece(name + "ArmF", [(0.2, 0.7), (0.3, 0.64), (0.42, 0.32), (0.5, 0.04), (0.58, 0.0), (0.44, 0.0), (0.34, 0.3), (0.16, 0.62)], -0.002, m, body)
-    H = pivot(name + "Head", (0.26, 0.0, 0.72), body)
-    piece(name + "Skull", ell(0.06, 0.08, 0.12, 0.115, n=16), -0.001, m, H)
-    piece(name + "Muzzle", ell(0.16, 0.03, 0.075, 0.06, n=12), -0.0012, m, H)
-    piece(name + "Brow", ell(0.12, 0.12, 0.08, 0.035, n=10), -0.0011, m, H)
+    # a chimp-like profile, knuckle-walking: long straight front arms, shoulders high, the back sloping down to a low rump,
+    # short bent hind legs, a low head thrust forward with a heavy brow and a jutting muzzle
+    piece(name + "Torso", curve([(-0.34, 0.48), (-0.26, 0.62), (-0.08, 0.76), (0.1, 0.84), (0.24, 0.8), (0.3, 0.66), (0.22, 0.5),
+                                 (0.02, 0.4), (-0.26, 0.38)], 4), 0.0, m, body)
+    piece(name + "LegB", [(-0.36, 0.48), (-0.2, 0.44), (-0.1, 0.26), (-0.04, 0.06), (0.06, 0.0), (-0.16, 0.0), (-0.18, 0.08), (-0.24, 0.24), (-0.36, 0.34)], 0.001, m, body)
+    piece(name + "LegF", [(-0.24, 0.46), (-0.08, 0.42), (0.0, 0.24), (0.06, 0.05), (0.14, 0.0), (-0.06, 0.0), (-0.08, 0.08), (-0.12, 0.24), (-0.22, 0.36)], -0.001, m, body)
+    piece(name + "ArmB", [(0.04, 0.8), (0.2, 0.8), (0.27, 0.42), (0.33, 0.07), (0.38, 0.0), (0.22, 0.0), (0.2, 0.08), (0.15, 0.42)], 0.002, m, body)
+    piece(name + "ArmF", [(0.1, 0.78), (0.26, 0.76), (0.34, 0.42), (0.42, 0.07), (0.47, 0.0), (0.31, 0.0), (0.29, 0.08), (0.21, 0.42)], -0.002, m, body)
+    piece(name + "Neck", [(0.12, 0.84), (0.26, 0.83), (0.36, 0.78), (0.38, 0.68), (0.3, 0.62), (0.16, 0.66)], -0.0005, m, body)
+    H = pivot(name + "Head", (0.28, 0.0, 0.74), body)
+    piece(name + "Skull", ell(0.07, 0.0, 0.1, 0.1, n=18), -0.001, m, H)
+    piece(name + "Muzzle", ell(0.15, -0.045, 0.085, 0.06, n=14), -0.0012, m, H)
+    piece(name + "Brow", ell(0.12, 0.045, 0.075, 0.032, n=10), -0.0011, m, H)
+    piece(name + "Ear", ell(0.02, 0.02, 0.035, 0.045, n=10), -0.0013, m, H)
     sm_ = soft_glow("#0A0604", 0.0, name + "Shadow", power=1.2, alpha=0.5)[0]
     sh_ = card(name + "Shadow", 0.9 * s, 0.4 * s, (loc[0], loc[1], 0.012), sm_, upright=False)
     return root, H, body, sh_
@@ -106,14 +111,14 @@ for i, x_ in enumerate((0.6, 3.0)):
 # people in the town
 CLIMBER = Person("Climber", (-1.5, 3.7, 0), CLIMB_P, yaw=90, turban=True, beard="#1E1410", short_beard=True)
 WARNER = Person("Warner", (-0.6, 3.2, 0), WARNER_P, yaw=0, turban=True, beard="#E6E2DA")
-WCOMP = [Person("WComp0", (-1.4, 3.6, 0), WC_P[0], yaw=10, turban=True, beard="#2B1A12"),
+WCOMP = [Person("WComp0", (-1.4, 3.6, 0), WC_P[0], yaw=10, turban=False, beard="#2B1A12"),
          Person("WComp1", (-1.2, 2.6, 0), WC_P[1], yaw=-10, turban=True, beard="#1A120C", short_beard=True)]
-FISHT = [Person(f"FishT{i}", (3.2 + 0.9 * i, 3.4 - 0.4 * (i % 2), 0), FISH_P[i], yaw=180, turban=(i != 1), hood=(i == 1), beard="#1E1410", short_beard=(i == 2))
+FISHT = [Person(f"FishT{i}", (3.2 + 0.9 * i, 3.4 - 0.4 * (i % 2), 0), FISH_P[i], yaw=180, turban=(i == 0), hood=(i == 1), beard="#1E1410", short_beard=(i == 2))
          for i in range(3)]
-OTHERS = [Person(f"Other{i}", (-3.6 + 0.8 * i, 1.8 + 0.3 * i, 0), OTHER_P[i], yaw=-35 + 20 * i, turban=True, beard="#2B1A12", short_beard=bool(i)) for i in range(2)]
+OTHERS = [Person(f"Other{i}", (-3.6 + 0.8 * i, 1.8 + 0.3 * i, 0), OTHER_P[i], yaw=-35 + 20 * i, turban=(i == 0), beard="#2B1A12", short_beard=bool(i)) for i in range(2)]
 # at dawn, after the apes are seen: the warner and two of his people at the open gate, facing into the yard
 GMEN = [Person("WarnerG", (1.5, 5.6, 0), WARNER_P, yaw=90, turban=True, beard="#E6E2DA"),
-        Person("WCompG0", (2.4, 5.9, 0), WC_P[0], yaw=80, turban=True, beard="#2B1A12"),
+        Person("WCompG0", (2.4, 5.9, 0), WC_P[0], yaw=80, turban=False, beard="#2B1A12"),
         Person("WCompG1", (0.7, 5.9, 0), WC_P[1], yaw=100, turban=True, beard="#1A120C", short_beard=True)]
 # the apes: start in the yard behind the wall
 APE_POS = [(0.6, 7.6, 1), (1.9, 8.1, -1), (3.0, 7.3, -1), (-0.8, 8.3, 1), (2.6, 9.0, -1), (-2.0, 7.2, 1)]
@@ -189,6 +194,6 @@ for i, bx_ in enumerate((-1.6, 1.5, 4.2)):
     for j in range(5):
         wall_poly(f"BasketFish{i}{j}", ell(-0.22 + 0.11 * j, 0.47, 0.09, 0.05, n=10), 0.005, flat("#B4C0C8")).parent = b_
     BASKETS.append(b_)
-SEAFISHERS = [Person(f"SeaFisher{i}", (X2 - 0.9 + 0.9 * i, 1.6 + 0.3 * (i % 2), 0), FISH_P[i], yaw=-90 + (-25, 0, 25)[i], turban=(i != 1), hood=(i == 1),
+SEAFISHERS = [Person(f"SeaFisher{i}", (X2 - 0.9 + 0.9 * i, 1.6 + 0.3 * (i % 2), 0), FISH_P[i], yaw=-90 + (-25, 0, 25)[i], turban=(i == 0), hood=(i == 1),
                      beard="#1E1410", short_beard=(i == 2)) for i in range(3)]
 close_set("sea")

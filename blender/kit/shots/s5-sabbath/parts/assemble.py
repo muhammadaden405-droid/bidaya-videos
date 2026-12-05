@@ -21,5 +21,7 @@ fin = 'sb.finish(bloom=0.45, vignette=0.38, grain=0.02, haze=0.25, haze_color="#
 palmdef = ln(1228, 1250)
 out = "\n".join([doc, head, palmdef, part("A_sets.py"), part("B_shots.py"), cam, part("C_acting.py"), views, lf, part("D_light.py"), lightdef,
                  part("E_lights.py"), tail, fin])
+exec(open("/home/user/Blender Kit/shots/bare_patch.py").read())
+out = bare(out)
 open("/home/user/Blender Kit/shots/s5-sabbath/s5-sabbath.py", "w").write(out)
 print(len(out.split("\n")), "lines")
