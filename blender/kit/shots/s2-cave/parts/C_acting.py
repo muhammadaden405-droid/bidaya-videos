@@ -72,6 +72,14 @@ for m_, p0, p1, t0_, t1_ in ((M1, (0.05, -0.2, 0), (0.0, MY + 2.8, 0), 82.3, 84.
         m_.arm(i_, [(t1_ + 0.05, 4), (t1_ + 0.5, 26), (END_T, 26)])
         m_.elbow(i_, [(t1_ + 0.05, -5), (t1_ + 0.5, -142), (END_T, -142)])
 
+# seen from behind, hands raised in front of the chest are hidden by the body: the back drawings keep their arms down
+for m_ in CAVE_MEN:
+    r_ = m_.v["back"]
+    for pv in r_.arms + r_.elbows:
+        pv.animation_data_clear()
+    for i_ in (0, 1):
+        r_.arm(i_, [(0, 4)]); r_.elbow(i_, [(0, -5)])
+
 # --- Man 1's memory
 WORK_A = Person("WorkerA", (X2 - 0.9, 0.6, 0), WORKER, yaw=95, turban=True, beard="#2B1A12", short_beard=True)
 WORK_B = Person("WorkerB", (X2 - 3.8, 0.9, 0), WORKER, yaw=-15, turban=True, beard="#2B1A12", short_beard=True)
@@ -111,7 +119,13 @@ for i_, c_ in enumerate(COWS):
 
 # --- Man 2's memory: he holds the cup all night; the children cry at his feet, then sleep; dawn comes
 CUP.parent = M2H.v["front"].root
-CUP.location = (0.0, -0.06, 1.05)
+CUP.location = (0.0, -0.06, 1.07)                 # in his hands: his fingers wrap the sides of the cup
+CUP.scale = (1.25, 1.25, 1.25)
+layered("CupHands", [(ell(-0.066, 0.035, 0.026, 0.042), flat(MAN2["skin"])), (ell(0.066, 0.035, 0.026, 0.042), flat(MAN2["skin"])),
+                     (curve([(-0.078, 0.05), (-0.05, 0.052), (-0.05, 0.046), (-0.078, 0.044)], 2), flat(MAN2["skin_d"])),
+                     (curve([(0.078, 0.05), (0.05, 0.052), (0.05, 0.046), (0.078, 0.044)], 2), flat(MAN2["skin_d"]))], CUP, -0.003)
+close_set("home_late")
+SETS["home"] += SETS.pop("home_late")
 M2H.breathe(36.9, 51.0)
 for i_ in (0, 1):
     M2H.arm(i_, [(36.9, 26)])
