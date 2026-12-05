@@ -1,6 +1,6 @@
 # ================================================================ Story 4 cast: Qārūn, his servants, his people. Mūsā is never shown.
-QARUN = dict(robe="#7A1E3A", robe_d="#5A142A", wrap="#F4E6B8", wrap_d="#D8C080", skin="#9A6A48", skin_d="#6A4630", sandal="#C8A040", belt="#E8B840")
-SERVANT = dict(robe="#C8B89A", robe_d="#A89878", wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#7A4E32", skin_d="#553420", sandal="#4A3326", belt="#6A5030")
+QARUN = dict(robe="#7A1E3A", robe_d="#5A142A", wrap="#E8C45A", wrap_d="#B08A2A", skin="#9A6A48", skin_d="#6A4630", sandal="#C8A040", belt="#E8B840")
+SERVANT = dict(robe="#C8B89A", robe_d="#A89878", wrap="#7A2A2A", wrap_d="#5A1C1C", skin="#7A4E32", skin_d="#553420", sandal="#4A3326", belt="#6A5030")
 PEOPLE = [dict(robe="#2E4A6E", robe_d="#233A58", wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#8A5A3C", skin_d="#5E3A28", sandal="#4A3326", belt="#1C2A40"),
           dict(robe="#7A6430", robe_d="#5E4C24", wrap="#F0E6D2", wrap_d="#D8CBB2", skin="#9A6A48", skin_d="#6A4630", sandal="#3A2A20", belt="#4A3A1A"),
           dict(robe="#3E6A54", robe_d="#2E5240", wrap="#E6E0D2", wrap_d="#CCC4B2", skin="#86583A", skin_d="#5A3A26", sandal="#2E2420", belt="#1E3A2C"),
@@ -8,6 +8,10 @@ PEOPLE = [dict(robe="#2E4A6E", robe_d="#233A58", wrap="#E8DFC9", wrap_d="#CFC3A8
           dict(robe="#4A4A6A", robe_d="#383852", wrap="#E4DCCB", wrap_d="#C9BFA9", skin="#7E5236", skin_d="#553620", sandal="#2E2420", belt="#2A2A3A"),
           dict(robe="#8A5A2E", robe_d="#6A4422", wrap="#F2EAD8", wrap_d="#D8CCB4", skin="#A0704C", skin_d="#6E4A32", sandal="#4A3326", belt="#4A2E16")]
 GOLD = "#E8B840"
+# headwear in many colours: plain, striped (a light wrap with dark bands), indigo, saffron, rust, dark green
+for p_, (w_, wd_) in zip(PEOPLE, (("#EDE6D6", "#4A6A90"), ("#D08A3A", "#A0662A"), ("#2E3E62", "#202C48"), ("#F0E8D4", "#A84A38"),
+                                ("#B0563A", "#84402A"), ("#4A6A4E", "#36503A"))):
+    p_["wrap"], p_["wrap_d"] = w_, wd_
 for p_ in PEOPLE:
     p_.setdefault("hood", _hexf(p_["wrap_d"], 0.85))
 
@@ -109,8 +113,8 @@ RUBBLE = [ground_poly(f"Rubble{i}", ell(random.uniform(-4.5, 4.5), 6.2 + random.
                       0.004, flat("#6A5038")) for i in range(14)]
 # the people: Qārūn at his gate with two servants; the crowd along the street
 QR = Person("Qarun", (0, 4.4, 0), QARUN, yaw=-90, turban=True, beard="#1A120C", scale=1.04)
-SV = [Person("Servant1", (-1.0, 4.9, 0), SERVANT, yaw=-90, turban=True, short_beard=True, beard="#2B1A12"),
-      Person("Servant2", (1.0, 4.9, 0), SERVANT, yaw=-90, turban=True)]
+SV = [Person("Servant1", (-1.0, 4.9, 0), SERVANT, yaw=-90, turban=False, short_beard=True, beard="#2B1A12"),
+      Person("Servant2", (1.0, 4.9, 0), SERVANT, yaw=-90, turban=False)]
 PARASOL = kit.empty((0.65, 4.95, 0), "Parasol")
 wall_poly("ParasolPole", [(-0.02, 0), (0.02, 0), (0.02, 2.35), (-0.02, 2.35)], 0.0, flat("#5A3A1A")).parent = PARASOL
 wall_poly("ParasolTop", ell(0, 2.3, 0.75, 0.3, 0, math.pi, n=14), -0.01, flat("#C8302E")).parent = PARASOL
@@ -119,12 +123,12 @@ CROWD_POS = [(-4.2, 1.3, 75), (-2.9, 1.0, 95), (-1.5, 1.4, 100), (1.6, 1.2, 80),
              (-5.6, 2.4, 40), (5.8, 2.3, 140)]
 CROWD = []
 for i, (x, y, yw) in enumerate(CROWD_POS):
-    CROWD.append(Person(f"Crowd{i}", (x, y, 0), PEOPLE[i % len(PEOPLE)], yaw=yw, turban=(i % 3 != 2), beard=("#2B1A12" if i % 2 else "#1A120C"),
+    CROWD.append(Person(f"Crowd{i}", (x, y, 0), dict(PEOPLE[i % len(PEOPLE)], bare=(i in (4, 7))), yaw=yw, turban=(i % 3 == 0), beard=("#2B1A12" if i % 2 else "#1A120C"),
                         short_beard=(i % 3 == 0), hood=(i % 3 == 2)))
 # the procession: the same three men again, drawn walking along the street (facing +X)
 QP = Person("QarunP", (-6.0, 3.0, 0), QARUN, yaw=0, turban=True, beard="#1A120C", scale=1.04)
-SVP = [Person("Servant1P", (-6.9, 3.35, 0), SERVANT, yaw=0, turban=True, short_beard=True, beard="#2B1A12"),
-       Person("Servant2P", (-7.6, 2.75, 0), SERVANT, yaw=0, turban=True)]
+SVP = [Person("Servant1P", (-6.9, 3.35, 0), SERVANT, yaw=0, turban=False, short_beard=True, beard="#2B1A12"),
+       Person("Servant2P", (-7.6, 2.75, 0), SERVANT, yaw=0, turban=False)]
 YOUNG = CROWD[1]                                   # the young man who wishes he were Qārūn
 ELDER = Person("Elder", (-3.9, 0.7, 0), dict(robe="#E8E0D0", robe_d="#C8BEAC", wrap="#F4F0E6", wrap_d="#D8D2C4", skin="#8A5A3C", skin_d="#5E3A28",
                                               sandal="#3A2A20", belt="#8A7A60"), yaw=20, turban=True, beard="#E6E2DA")   # one of the people of knowledge
@@ -164,6 +168,6 @@ POLE = kit.empty((X2 - 6.0, -0.2, 1.55), "KeyPole")
 wall_poly("KeyPoleBar", [(-1.9, -0.03), (1.9, -0.03), (1.9, 0.03), (-1.9, 0.03)], -0.02, flat("#5A3A1A")).parent = POLE
 for i in range(16):
     key(f"PoleKey{i}", (-1.6 + 0.21 * i, 0.005 * (i % 2), -0.02), 0.75 + 0.15 * (i % 3), parent=POLE, rot=random.uniform(-10, 10))
-CARRIERS = [Person(f"Carrier{i}", (X2 - 6.0 - 1.5 + 1.0 * i, -0.15 + 0.1 * (i % 2), 0), PEOPLE[(i + 2) % len(PEOPLE)], yaw=0, turban=(i % 2 == 0),
-                   hood=(i % 2 == 1), beard="#1E1410", short_beard=True, scale=1.05) for i in range(4)]
+CARRIERS = [Person(f"Carrier{i}", (X2 - 6.0 - 1.5 + 1.0 * i, -0.15 + 0.1 * (i % 2), 0), dict(PEOPLE[(i + 2) % len(PEOPLE)], bare=(i % 2 == 1)), yaw=0, turban=(i % 2 == 0),
+                   hood=False, beard="#1E1410", short_beard=True, scale=1.05) for i in range(4)]
 close_set("treasury")

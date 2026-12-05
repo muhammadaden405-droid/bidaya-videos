@@ -656,9 +656,9 @@ class Rig:
                 layered(name + "HeadBack", [([(-0.045, -0.06), (0.045, -0.06), (0.048, -0.17), (-0.048, -0.17)], skin_d),
                                             (BACK_COLLAR, robe), (BACK_COLLAR_LINE, robe_d),
                                             (ell(-0.12, 0.0, 0.02, 0.032), skin_d), (ell(0.12, 0.0, 0.02, 0.032), skin_d),
-                                            (NAPE_HAIR, flat(hair or beard or "#2B1A12")), (TURBAN_BACK, wrap)]
-                        + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal.get("wrap_d", "#D8CFC0"), 0.92))) for b in TURBAN_BANDS]
-                        + [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)], H, 0.006)
+                                            (NAPE_HAIR, flat(hair or beard or "#2B1A12")), ((ell(0, 0.0, 0.135, 0.17) if pal.get("bare") else TURBAN_BACK), (flat(hair or beard or "#2B1A12") if pal.get("bare") else wrap))]
+                        + [([(-x, z - 0.02) for x, z in b], flat(_hexf(pal.get("wrap_d", "#D8CFC0"), 0.92))) for b in TURBAN_BANDS if not pal.get("bare")]
+                        + ([] if pal.get("bare") else [(TURBAN_BACK_EDGE, wd), (TAIL_BACK, wrap), (fold(0.04, 0.0, 0.065, -0.39, 0.003, 0.006, 0.006), wd)]), H, 0.006)
             self.mouth = pivot(name + "Mouth", (0, 0, 0), H)
         elif view == "front":
             self.feet = [pivot(name + "FootL", (0, 0, 0), P), pivot(name + "FootR", (0, 0, 0), P)]
@@ -698,7 +698,7 @@ class Rig:
             elif turban:
                 piece(name + "TurbanTail", TURBAN_TAIL, 0.006, flat(pal.get("wrap_d", "#D8CFC0")), H)
             else:
-                piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H)
+                piece(name + "HairBack", ell(0, 0.0, 0.127, 0.16, -0.3, math.pi + 0.3), 0.004, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "WrapBack", ell(0, 0.01, 0.165, 0.185, -0.6, math.pi + 0.6) + [(-0.18, -0.24), (0.18, -0.24)], 0.004, wrap, H)
             if not hood:
                 for ex in (-0.118, 0.122):
                     piece(name + f"Ear{ex}", ell(ex, -0.005, 0.022, 0.034), 0.002, skin_d, H)
@@ -707,7 +707,7 @@ class Rig:
                 piece(name + "Shade", ell(0.0, -0.01, 0.118, 0.142, 0.12, math.pi - 0.12, 16) + ell(0.0, 0.075, 0.112, 0.05, math.pi - 0.12, 0.12, 12),
                       -0.002, skin_d, H)
             else:
-                piece(name + "Shade", BRIM_SHADE, -0.002, skin_d, H)        # shadow under the turban over the eyes: no eyes drawn
+                piece(name + "Shade", curve([(-0.11, 0.042), (0.0, 0.052), (0.11, 0.042), (0.108, 0.012), (0.05, 0.02), (0.0, 0.026), (-0.05, 0.02), (-0.108, 0.012)], 6) if pal.get("bare") else BRIM_SHADE, -0.002, skin_d, H)        # shadow under the turban over the eyes: no eyes drawn
             piece(name + "Nose", NOSE, -0.003, skin_d, H)
             if beard:
                 piece(name + "Beard", BEARD_SHORT if short_beard else BEARD_LONG, -0.004, flat(beard), H)
@@ -720,7 +720,7 @@ class Rig:
                 layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)],
                         H, -0.0068, step=-0.0003)
             else:
-                piece(name + "Brow", ell(0, 0.01, 0.165, 0.185, 0.35, math.pi - 0.35) + ell(0.015, 0.0, 0.12, 0.125, math.pi - 0.35, 0.35), -0.006, wrap, H)
+                piece(name + "HairCap", ell(0, 0.005, 0.124, 0.15, 0.1, math.pi - 0.1) + ell(0, 0.055, 0.1, 0.06, math.pi - 0.1, 0.1), -0.006, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "Brow", ell(0, 0.01, 0.165, 0.185, 0.35, math.pi - 0.35) + ell(0.015, 0.0, 0.12, 0.125, math.pi - 0.35, 0.35), -0.006, wrap, H)
             self.mouth = pivot(name + "Mouth", (0.0, -0.008, -0.096), H)
             piece(name + "MouthIn", MOUTH_SHAPE, 0.0, flat("#3A1612"), self.mouth)
             piece(name + "Lip", LIP_LINE, -0.0005, flat("#6A2A22"), self.mouth)
@@ -757,13 +757,13 @@ class Rig:
         if view == "side" and not hood:
             P, H = self.inner, self.head
             piece(name + "Hair", ell(-0.045, -0.02, 0.1, 0.12), 0.004, flat(hair or beard or "#2B1A12"), H)
-            piece(name + "TurbanTail", TAIL_S, 0.006, flat(wd), H)
+            None if pal.get("bare") else piece(name + "TurbanTail", TAIL_S, 0.006, flat(wd), H)
             piece(name + "Face", FACE_S, 0.0, skin, H)
             piece(name + "Ear", ell(-0.02, -0.015, 0.024, 0.036), -0.0015, skin_d, H)
             piece(name + "Nose", curve([(0.12, 0.012), (0.158, -0.03), (0.165, -0.048), (0.13, -0.052), (0.12, -0.03)], 3), -0.001, skin, H)
             piece(name + "Shade", ell(0.07, 0.03, 0.075, 0.04), -0.002, skin_d, H)
-            piece(name + "Turban", TURBAN_S, -0.006, wrap, H)
-            layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)], H, -0.0068, step=-0.0003)
+            piece(name + "HairCapS", ell(-0.01, 0.0, 0.13, 0.14, 0.45, math.pi + 0.5) + [(-0.06, -0.03), (0.0, 0.04), (0.06, 0.06)], -0.0012, flat(hair or beard or "#2B1A12"), H) if pal.get("bare") else piece(name + "Turban", TURBAN_S, -0.006, wrap, H)
+            None if pal.get("bare") else layered(name + "TurbanWrap", [(b, flat(_hexf(wd, 0.92))) for b in TURBAN_BANDS] + [(TURBAN_BRIM, wrap)], H, -0.0068, step=-0.0003)
             if beard:
                 piece(name + "Beard", BEARD_SIDE if short_beard else BEARD_SIDE_L, -0.004, flat(beard), H)
             self.mouth = pivot(name + "Mouth", (0.10, -0.008, -0.08), H)
@@ -1152,8 +1152,8 @@ def palm(name, loc, hgt, lean):
         piece(name + f"Frond{j}", pts + back, -0.01 - 0.002 * j, FROND, root)
     return root
 # ================================================================ Story 4 cast: Qārūn, his servants, his people. Mūsā is never shown.
-QARUN = dict(robe="#7A1E3A", robe_d="#5A142A", wrap="#F4E6B8", wrap_d="#D8C080", skin="#9A6A48", skin_d="#6A4630", sandal="#C8A040", belt="#E8B840")
-SERVANT = dict(robe="#C8B89A", robe_d="#A89878", wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#7A4E32", skin_d="#553420", sandal="#4A3326", belt="#6A5030")
+QARUN = dict(robe="#7A1E3A", robe_d="#5A142A", wrap="#E8C45A", wrap_d="#B08A2A", skin="#9A6A48", skin_d="#6A4630", sandal="#C8A040", belt="#E8B840")
+SERVANT = dict(robe="#C8B89A", robe_d="#A89878", wrap="#7A2A2A", wrap_d="#5A1C1C", skin="#7A4E32", skin_d="#553420", sandal="#4A3326", belt="#6A5030")
 PEOPLE = [dict(robe="#2E4A6E", robe_d="#233A58", wrap="#E8DFC9", wrap_d="#CFC3A8", skin="#8A5A3C", skin_d="#5E3A28", sandal="#4A3326", belt="#1C2A40"),
           dict(robe="#7A6430", robe_d="#5E4C24", wrap="#F0E6D2", wrap_d="#D8CBB2", skin="#9A6A48", skin_d="#6A4630", sandal="#3A2A20", belt="#4A3A1A"),
           dict(robe="#3E6A54", robe_d="#2E5240", wrap="#E6E0D2", wrap_d="#CCC4B2", skin="#86583A", skin_d="#5A3A26", sandal="#2E2420", belt="#1E3A2C"),
@@ -1161,6 +1161,10 @@ PEOPLE = [dict(robe="#2E4A6E", robe_d="#233A58", wrap="#E8DFC9", wrap_d="#CFC3A8
           dict(robe="#4A4A6A", robe_d="#383852", wrap="#E4DCCB", wrap_d="#C9BFA9", skin="#7E5236", skin_d="#553620", sandal="#2E2420", belt="#2A2A3A"),
           dict(robe="#8A5A2E", robe_d="#6A4422", wrap="#F2EAD8", wrap_d="#D8CCB4", skin="#A0704C", skin_d="#6E4A32", sandal="#4A3326", belt="#4A2E16")]
 GOLD = "#E8B840"
+# headwear in many colours: plain, striped (a light wrap with dark bands), indigo, saffron, rust, dark green
+for p_, (w_, wd_) in zip(PEOPLE, (("#EDE6D6", "#4A6A90"), ("#D08A3A", "#A0662A"), ("#2E3E62", "#202C48"), ("#F0E8D4", "#A84A38"),
+                                ("#B0563A", "#84402A"), ("#4A6A4E", "#36503A"))):
+    p_["wrap"], p_["wrap_d"] = w_, wd_
 for p_ in PEOPLE:
     p_.setdefault("hood", _hexf(p_["wrap_d"], 0.85))
 
@@ -1262,8 +1266,8 @@ RUBBLE = [ground_poly(f"Rubble{i}", ell(random.uniform(-4.5, 4.5), 6.2 + random.
                       0.004, flat("#6A5038")) for i in range(14)]
 # the people: Qārūn at his gate with two servants; the crowd along the street
 QR = Person("Qarun", (0, 4.4, 0), QARUN, yaw=-90, turban=True, beard="#1A120C", scale=1.04)
-SV = [Person("Servant1", (-1.0, 4.9, 0), SERVANT, yaw=-90, turban=True, short_beard=True, beard="#2B1A12"),
-      Person("Servant2", (1.0, 4.9, 0), SERVANT, yaw=-90, turban=True)]
+SV = [Person("Servant1", (-1.0, 4.9, 0), SERVANT, yaw=-90, turban=False, short_beard=True, beard="#2B1A12"),
+      Person("Servant2", (1.0, 4.9, 0), SERVANT, yaw=-90, turban=False)]
 PARASOL = kit.empty((0.65, 4.95, 0), "Parasol")
 wall_poly("ParasolPole", [(-0.02, 0), (0.02, 0), (0.02, 2.35), (-0.02, 2.35)], 0.0, flat("#5A3A1A")).parent = PARASOL
 wall_poly("ParasolTop", ell(0, 2.3, 0.75, 0.3, 0, math.pi, n=14), -0.01, flat("#C8302E")).parent = PARASOL
@@ -1272,12 +1276,12 @@ CROWD_POS = [(-4.2, 1.3, 75), (-2.9, 1.0, 95), (-1.5, 1.4, 100), (1.6, 1.2, 80),
              (-5.6, 2.4, 40), (5.8, 2.3, 140)]
 CROWD = []
 for i, (x, y, yw) in enumerate(CROWD_POS):
-    CROWD.append(Person(f"Crowd{i}", (x, y, 0), PEOPLE[i % len(PEOPLE)], yaw=yw, turban=(i % 3 != 2), beard=("#2B1A12" if i % 2 else "#1A120C"),
+    CROWD.append(Person(f"Crowd{i}", (x, y, 0), dict(PEOPLE[i % len(PEOPLE)], bare=(i in (4, 7))), yaw=yw, turban=(i % 3 == 0), beard=("#2B1A12" if i % 2 else "#1A120C"),
                         short_beard=(i % 3 == 0), hood=(i % 3 == 2)))
 # the procession: the same three men again, drawn walking along the street (facing +X)
 QP = Person("QarunP", (-6.0, 3.0, 0), QARUN, yaw=0, turban=True, beard="#1A120C", scale=1.04)
-SVP = [Person("Servant1P", (-6.9, 3.35, 0), SERVANT, yaw=0, turban=True, short_beard=True, beard="#2B1A12"),
-       Person("Servant2P", (-7.6, 2.75, 0), SERVANT, yaw=0, turban=True)]
+SVP = [Person("Servant1P", (-6.9, 3.35, 0), SERVANT, yaw=0, turban=False, short_beard=True, beard="#2B1A12"),
+       Person("Servant2P", (-7.6, 2.75, 0), SERVANT, yaw=0, turban=False)]
 YOUNG = CROWD[1]                                   # the young man who wishes he were Qārūn
 ELDER = Person("Elder", (-3.9, 0.7, 0), dict(robe="#E8E0D0", robe_d="#C8BEAC", wrap="#F4F0E6", wrap_d="#D8D2C4", skin="#8A5A3C", skin_d="#5E3A28",
                                               sandal="#3A2A20", belt="#8A7A60"), yaw=20, turban=True, beard="#E6E2DA")   # one of the people of knowledge
@@ -1317,8 +1321,8 @@ POLE = kit.empty((X2 - 6.0, -0.2, 1.55), "KeyPole")
 wall_poly("KeyPoleBar", [(-1.9, -0.03), (1.9, -0.03), (1.9, 0.03), (-1.9, 0.03)], -0.02, flat("#5A3A1A")).parent = POLE
 for i in range(16):
     key(f"PoleKey{i}", (-1.6 + 0.21 * i, 0.005 * (i % 2), -0.02), 0.75 + 0.15 * (i % 3), parent=POLE, rot=random.uniform(-10, 10))
-CARRIERS = [Person(f"Carrier{i}", (X2 - 6.0 - 1.5 + 1.0 * i, -0.15 + 0.1 * (i % 2), 0), PEOPLE[(i + 2) % len(PEOPLE)], yaw=0, turban=(i % 2 == 0),
-                   hood=(i % 2 == 1), beard="#1E1410", short_beard=True, scale=1.05) for i in range(4)]
+CARRIERS = [Person(f"Carrier{i}", (X2 - 6.0 - 1.5 + 1.0 * i, -0.15 + 0.1 * (i % 2), 0), dict(PEOPLE[(i + 2) % len(PEOPLE)], bare=(i % 2 == 1)), yaw=0, turban=(i % 2 == 0),
+                   hood=False, beard="#1E1410", short_beard=True, scale=1.05) for i in range(4)]
 close_set("treasury")
 
 
@@ -1340,7 +1344,7 @@ SHOTS = [
     (16.90, "town", (-3.3, 3.3, 1.6), (-3.45, 3.0, 1.6), (-4.2, 1.3, 1.5), (-4.2, 1.3, 1.5), 40),               # ...Allah does not love those who exult
     (18.95, "town", (0.3, 2.0, 1.66), (0.25, 2.35, 1.66), QF, QF, 45),                                          # Q1 I was only given it...
     (22.55, "town", (4.6, -3.6, 1.5), (3.2, -3.0, 1.5), (-4.0, 3.0, 1.4), (-2.6, 3.0, 1.4), 28),                # N5 he came out in all his glory
-    (24.90, "town", (-3.6, 1.0, 0.75), (-2.5, 1.0, 0.8), (-3.4, 3.0, 1.5), (-2.4, 3.0, 1.5), 34),               # the finery, low
+    (24.90, "town", (-4.5, 1.9, 0.6), (-3.2, 1.9, 0.65), (-4.8, 3.0, 1.3), (-3.5, 3.0, 1.3), 26),               # the finery, low
     (27.40, "town", (-2.8, 2.6, 1.6), (-2.75, 2.35, 1.6), YF, YF, 42),                                          # C1 if only we had what Qārūn has
     (29.95, "town", (-1.0, -1.6, 1.75), (-0.6, -1.4, 1.75), (-1.8, 3.0, 1.5), (-0.6, 3.0, 1.5), 30),            # ...a man of great fortune
     (33.25, "town", (-1.9, -0.4, 1.6), (-2.05, -0.2, 1.6), EF, EF, 38),                                         # N6 the people of knowledge said
@@ -1536,7 +1540,10 @@ for s_ in SV:
 QP.walk(22.55, 40.2, (-6.0, 3.0, 0), (3.0, 3.0, 0), period=0.95)
 SVP[0].walk(22.55, 40.2, (-6.9, 3.35, 0), (2.1, 3.35, 0), period=0.95)
 SVP[1].walk(22.55, 40.2, (-7.6, 2.75, 0), (1.4, 2.75, 0), period=0.95)
-pk_ = [(L(q(0.0)), (0.65, 4.95, 0)), (L(q(22.5)), (0.65, 4.95, 0))]
+# walks are keyed only on the frames a chunk renders: pin where each walk starts and ends, so every chunk agrees
+for P_, a_, b_ in ((QP, (-6.0, 3.0, 0), (3.0, 3.0, 0)), (SVP[0], (-6.9, 3.35, 0), (2.1, 3.35, 0)), (SVP[1], (-7.6, 2.75, 0), (1.4, 2.75, 0))):
+    move(P_, [(22.55, a_), (40.2, b_)])
+pk_ = [(L(q(0.0)), (0.65, 4.95, 0)), (L(q(22.5)), (0.65, 4.95, 0)), (L(q(22.55)), (-6.55, 3.35, 0)), (L(q(40.2)), (2.45, 3.35, 0))]
 for fr in run(22.55, 40.2, 3):
     t = T(fr)
     x_ = -6.0 + 9.0 * (t - 22.55) / (40.2 - 22.55)
@@ -1581,9 +1588,10 @@ for i_, P_ in enumerate(CARRIERS):
     x0_ = X2 - 6.0 - 1.5 + 1.0 * i_
     y0_ = -0.15 + 0.1 * (i_ % 2)
     P_.walk(12.2, 14.7, (x0_, y0_, 0), (x0_ + 3.2, y0_, 0), period=1.1)
+    move(P_, [(12.2, (x0_, y0_, 0)), (14.7, (x0_ + 3.2, y0_, 0))])
     P_.arm(1, [(12.0, 140)]); P_.elbow(1, [(12.0, 40)])                 # a hand up on the pole
     P_.head_keys([(12.0, 0, -0.02, 8)])
-pp_ = []
+pp_ = [(L(q(12.2)), (X2 - 6.0, -0.2, 1.55)), (L(q(14.7)), (X2 - 2.8, -0.2, 1.55))]
 for fr in run(12.2, 14.7, 2):
     t = T(fr)
     u = (t - 12.2) / 2.5
