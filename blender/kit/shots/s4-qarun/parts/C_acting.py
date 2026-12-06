@@ -17,7 +17,7 @@ def move(P, keys):
             r_.place(q(t_), p_)
 
 
-SINKS = [(3.0, 5.6, 6.0), (43.0, 46.6, None)]          # (start, swallowed, restored) — the hook shows the end first
+SINKS = [(43.0, 46.6, None)]          # (start, swallowed, restored) — no flash-forward: the hook must not spoil it
 
 
 # --- the palace and Qārūn go down into the ground (twice: the flash-forward hook, then for real); the crack opens first
@@ -32,14 +32,12 @@ for t0_, t1_, back_ in SINKS:
         ck += [(L(q(back_ - 0.02)), (1, 1, 1)), (L(q(back_)), (0.02, 0.02, 1))]
 kit.key(PALACE, "location", [(L(q(t_)), (0, 7.5, z_)) for t_, z_ in pk], ease="linear")
 kit.key(CRACK, "scale", ck, ease="out")
-WIN[CRACK] = [(2.5, 6.0), (42.4, 200)]
+WIN[CRACK] = [(42.4, 200)]
 for ob_ in tree(CRACK):
     WIN[ob_] = WIN[CRACK]
 move(QR, [(0.0, (0, 4.4, 0))] + qk)
 for s_, (x_, y_) in zip(SV, ((-1.0, 4.9), (1.0, 4.9))):
-    move(s_, [(0.0, (x_, y_, 0)), (2.99, (x_, y_, 0)), (3.5, (x_, y_, -0.1)), (5.0, (x_, y_, -2.6)), (5.98, (x_, y_, -2.6)), (6.0, (x_, y_, 0))])
-kit.key(PARASOL, "location", [(L(q(0.0)), (0.65, 4.95, 0)), (L(q(2.99)), (0.65, 4.95, 0)), (L(q(5.0)), (0.65, 4.95, -2.6)),
-                              (L(q(5.98)), (0.65, 4.95, -2.6)), (L(q(6.0)), (0.65, 4.95, 0))], ease="linear")
+    move(s_, [(0.0, (x_, y_, 0))])
 # the dust: rises from the crack while it swallows them, and thins out
 for i, d_ in enumerate(DUST):
     x0_ = d_.location[0]
@@ -50,7 +48,7 @@ for i, d_ in enumerate(DUST):
         keys_l += [(L(q(a_)), (x0_, 6.0, 0.4)), (L(q(t1_ + 1.8)), (x0_ + random.uniform(-1.5, 1.5), 5.4, 2.6 + random.uniform(0, 1.5)))]
     kit.key(d_, "scale", keys_s, ease="linear")
     kit.key(d_, "location", keys_l, ease="out")
-    WIN[d_] = [(t0_ + 0.15, t1_ + 1.85) for t0_, t1_, back_ in SINKS]
+    WIN[d_] = [(t0_ + 0.15, min(t1_ + 1.85, back_ or 999)) for t0_, t1_, back_ in SINKS]
 for r_ in RUBBLE:
     WIN[r_] = [(47.0, 200)]
 
@@ -84,7 +82,10 @@ for s_ in SV:
 QP.walk(22.55, 40.2, (-6.0, 3.0, 0), (3.0, 3.0, 0), period=0.95)
 SVP[0].walk(22.55, 40.2, (-6.9, 3.35, 0), (2.1, 3.35, 0), period=0.95)
 SVP[1].walk(22.55, 40.2, (-7.6, 2.75, 0), (1.4, 2.75, 0), period=0.95)
-pk_ = [(L(q(0.0)), (0.65, 4.95, 0)), (L(q(22.5)), (0.65, 4.95, 0))]
+# walks are keyed only on the frames a chunk renders: pin where each walk starts and ends, so every chunk agrees
+for P_, a_, b_ in ((QP, (-6.0, 3.0, 0), (3.0, 3.0, 0)), (SVP[0], (-6.9, 3.35, 0), (2.1, 3.35, 0)), (SVP[1], (-7.6, 2.75, 0), (1.4, 2.75, 0))):
+    move(P_, [(22.55, a_), (40.2, b_)])
+pk_ = [(L(q(0.0)), (0.65, 4.95, 0)), (L(q(22.5)), (0.65, 4.95, 0)), (L(q(22.55)), (-6.55, 3.35, 0)), (L(q(40.2)), (2.45, 3.35, 0))]
 for fr in run(22.55, 40.2, 3):
     t = T(fr)
     x_ = -6.0 + 9.0 * (t - 22.55) / (40.2 - 22.55)
@@ -111,8 +112,7 @@ for i_, P_ in enumerate(CROWD):
     x_, y_ = CROWD_POS[i_][:2]
     move(P_, [(0.0, (x_, y_, 0)), (46.4, (x_, y_, 0))])
     P_.walk(46.5, 47.7, (x_, y_, 0), (x_ * 1.1, y_ - 1.1, 0), period=0.45)
-    P_.head_keys([(0, 0, 0, 0), (3.3, 0, 0, 0), (3.6, 0, 0.012, -8 if i_ % 2 else 8), (5.9, 0, 0.012, -8 if i_ % 2 else 8), (6.0, 0, 0, 0),
-                  (46.4, 0, 0, 0), (46.6, 0, 0.012, -8 if i_ % 2 else 8)])
+    P_.head_keys([(0, 0, 0, 0), (46.4, 0, 0, 0), (46.6, 0, 0.012, -8 if i_ % 2 else 8)])
 MORNING = [(-4.0, 3.2), (-1.0, 3.3), (-2.6, 3.4), (0.6, 3.5), (2.0, 3.3), (3.4, 3.4), (-5.3, 3.0), (4.8, 3.1)]
 for i_, P_ in enumerate(CROWD):
     x_, y_ = CROWD_POS[i_][:2]
@@ -129,9 +129,10 @@ for i_, P_ in enumerate(CARRIERS):
     x0_ = X2 - 6.0 - 1.5 + 1.0 * i_
     y0_ = -0.15 + 0.1 * (i_ % 2)
     P_.walk(12.2, 14.7, (x0_, y0_, 0), (x0_ + 3.2, y0_, 0), period=1.1)
+    move(P_, [(12.2, (x0_, y0_, 0)), (14.7, (x0_ + 3.2, y0_, 0))])
     P_.arm(1, [(12.0, 140)]); P_.elbow(1, [(12.0, 40)])                 # a hand up on the pole
     P_.head_keys([(12.0, 0, -0.02, 8)])
-pp_ = []
+pp_ = [(L(q(12.2)), (X2 - 6.0, -0.2, 1.55)), (L(q(14.7)), (X2 - 2.8, -0.2, 1.55))]
 for fr in run(12.2, 14.7, 2):
     t = T(fr)
     u = (t - 12.2) / 2.5
