@@ -1,0 +1,476 @@
+{
+ "note": "All assets CC0 (public domain): Poly Haven (polyhaven.com) and ambientCG (ambientcg.com). Free to use commercially, no credit required.",
+ "textures": [
+  {
+   "id": "sand_01",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "coast_sand_01",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "dry_ground_01",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "dry_ground_rocks",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "mud_cracked_dry_03",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "sandy_gravel_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "stony_dirt_path",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "raked_dirt",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "rocky_trail_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "clay_floor_001",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "clay_plaster",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "patterned_clay_plaster",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "rough_plaster_broken",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "rough_plaster_brick_04",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "white_plaster_rough_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "yellow_plaster",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "red_plaster_weathered",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "large_sandstone_blocks",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "sandstone_blocks_05",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "seaworn_sandstone_brick",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "rustic_stone_wall_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "clay_block_wall",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "worn_plaster_wall",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "damaged_plaster",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wall"
+  },
+  {
+   "id": "rock_face",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "cliff_side",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "rock_wall_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "rock_boulder_dry",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "worn_rock_natural_01",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "rock_ground",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "sandstone_cracks",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "weathered_planks",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "rough_wood",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "wooden_gate",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "wood_shutter",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "palm_tree_bark",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "weathered_brown_planks",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "old_planks_02",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "wood"
+  },
+  {
+   "id": "reed_roof_04",
+   "src": "polyhaven",
+   "res": "2k",
+   "use": "roof"
+  },
+  {
+   "id": "ThatchedRoof001A",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "roof"
+  },
+  {
+   "id": "Rope001",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "props"
+  },
+  {
+   "id": "Wicker005",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "props"
+  },
+  {
+   "id": "Clay005",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "pottery"
+  },
+  {
+   "id": "Ground054",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "ground"
+  },
+  {
+   "id": "Rock030",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "rock"
+  },
+  {
+   "id": "Fabric030",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "cloth"
+  },
+  {
+   "id": "Fabric061",
+   "src": "ambientcg",
+   "res": "2k",
+   "use": "cloth"
+  }
+ ],
+ "hdris": [
+  {
+   "id": "kloofendal_43d_clear_puresky",
+   "res": "4k",
+   "use": "midday clear"
+  },
+  {
+   "id": "autumn_field_puresky",
+   "res": "4k",
+   "use": "morning/afternoon clear"
+  },
+  {
+   "id": "citrus_orchard_road_puresky",
+   "res": "4k",
+   "use": "golden hour, soft clouds"
+  },
+  {
+   "id": "kloppenheim_06_puresky",
+   "res": "4k",
+   "use": "sunrise/sunset, clouds"
+  },
+  {
+   "id": "belfast_sunset_puresky",
+   "res": "4k",
+   "use": "sunset, low contrast"
+  },
+  {
+   "id": "industrial_sunset_02_puresky",
+   "res": "4k",
+   "use": "sunset, dramatic"
+  },
+  {
+   "id": "qwantani_dusk_2_puresky",
+   "res": "4k",
+   "use": "dusk"
+  },
+  {
+   "id": "overcast_soil_puresky",
+   "res": "4k",
+   "use": "overcast, storm, gloom"
+  },
+  {
+   "id": "kloppenheim_02_puresky",
+   "res": "4k",
+   "use": "night, stars"
+  }
+ ],
+ "models": [
+  {
+   "id": "namaqualand_boulder_02",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_boulder_03",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_boulder_04",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_boulder_05",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_cliff_01",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_cliff_02",
+   "res": "2k"
+  },
+  {
+   "id": "boulder_01",
+   "res": "2k"
+  },
+  {
+   "id": "rock_09",
+   "res": "2k"
+  },
+  {
+   "id": "sand_rocks_small_01",
+   "res": "2k"
+  },
+  {
+   "id": "namaqualand_stones_01",
+   "res": "2k"
+  },
+  {
+   "id": "coastal_cliff_04",
+   "res": "2k"
+  },
+  {
+   "id": "coast_land_rocks_03",
+   "res": "2k"
+  },
+  {
+   "id": "dry_branches_medium_01",
+   "res": "2k"
+  },
+  {
+   "id": "dead_tree_trunk_02",
+   "res": "2k"
+  },
+  {
+   "id": "searsia_lucida",
+   "res": "2k"
+  },
+  {
+   "id": "wild_rooibos_bush",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_crate_01",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_crate_02",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_barrels_01",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_bucket_01",
+   "res": "2k"
+  },
+  {
+   "id": "wicker_basket_01",
+   "res": "2k"
+  },
+  {
+   "id": "wicker_basket_02",
+   "res": "2k"
+  },
+  {
+   "id": "ceramic_vase_01",
+   "res": "2k"
+  },
+  {
+   "id": "ceramic_vase_02",
+   "res": "2k"
+  },
+  {
+   "id": "ceramic_vase_03",
+   "res": "2k"
+  },
+  {
+   "id": "ceramic_vase_04",
+   "res": "2k"
+  },
+  {
+   "id": "antique_ceramic_vase_01",
+   "res": "2k"
+  },
+  {
+   "id": "planter_pot_clay",
+   "res": "2k"
+  },
+  {
+   "id": "brass_pot_01",
+   "res": "2k"
+  },
+  {
+   "id": "brass_diya_lantern",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_lantern_01",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_bowl_01",
+   "res": "2k"
+  },
+  {
+   "id": "stone_fire_pit",
+   "res": "2k"
+  },
+  {
+   "id": "wooden_stool_01",
+   "res": "2k"
+  },
+  {
+   "id": "modular_wooden_pier",
+   "res": "2k"
+  }
+ ]
+}

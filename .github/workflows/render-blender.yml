@@ -11,9 +11,10 @@ concurrency:
   group: blender-${{ github.ref }}
   cancel-in-progress: true
 env:
-  SHOT: s4-qarun
-  TOTAL: "1766"
-  CHUNKS: "20"
+  SHOT: s6-pov
+  TOTAL: "450"
+  CHUNKS: "10"
+  ASSETS: clay_plaster,yellow_plaster,red_plaster_weathered,rustic_stone_wall_02,weathered_planks,weathered_brown_planks,stony_dirt_path,sandy_gravel_02,large_sandstone_blocks,dry_ground_rocks,citrus_orchard_road_puresky,wooden_barrels_01,wicker_basket_01,ceramic_vase_01,ceramic_vase_03,wooden_crate_01,wooden_crate_02,planter_pot_clay,wooden_bucket_01,antique_ceramic_vase_01,wicker_basket_02,wooden_stool_01,wild_rooibos_bush,searsia_lucida
   BL_DIR: blender-5.3.0-linux-x64
 jobs:
   render:
@@ -22,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        i: [6]   # re-run of the one chunk whose Blender install failed
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -37,6 +38,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libxkbcommon0 libsm6 libxi6 libxxf86vm1 libxfixes3 libxrender1 >/dev/null
           /opt/${BL_DIR}/blender --version | head -1
+      - uses: actions/cache@v4
+        with:
+          path: blender/kit/shots/assets/textures
+          key: assets-tex-${{ env.SHOT }}-v1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            blender/kit/shots/assets/hdris
+            blender/kit/shots/assets/models
+          key: assets-hm-${{ env.SHOT }}-v1
+      - name: Download the real-world textures, sky and props (CC0, Poly Haven / ambientCG)
+        working-directory: blender/kit
+        run: python3 shots/helpers/fetch_assets.py --only "$ASSETS"
       - name: Render chunk ${{ matrix.i }}
         working-directory: blender/kit
         run: |
