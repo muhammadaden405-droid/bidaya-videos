@@ -476,7 +476,7 @@ dof = kit.depth_of_field(CAM, focus=1.4, fstop=2.8)
 FR0, FR1 = max(1, START - 1), min(TOTAL, START + N)
 WALK_DIR = a.get("walk", os.path.join(SHOTS, "characters", "cut12hd", "s1walk6"))      # the drawn walk cycle, seen from behind
 MAN = sheetman.SheetMan("Man", os.path.join(SHOTS, "characters", "cut12hd", "s1"), 1.78, CAM, L=L, sun=sun, feet=True,
-                        hold_fade=3, walk_dir=WALK_DIR)
+                        hard=True, walk_dir=WALK_DIR)
 MANS = [man_state(fr) for fr in range(1, TOTAL + 1)]
 WALKER = sheetman.Walker(FPS, lat=0.1)
 STEPS = WALKER.run([(m[0], m[1]) for m in MANS])     # footsteps: planted feet that step (timing for the drawn walk)

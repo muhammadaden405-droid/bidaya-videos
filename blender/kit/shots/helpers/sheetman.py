@@ -68,7 +68,7 @@ class _Hold:
         if abs(d) > 0.5 + self.margin:
             self.prev, self.cur, self.f_sw = self.cur, int(round(u)) % nv, fr
         ws = [0.0] * nv
-        t = (fr - self.f_sw) / float(self.fade)
+        t = (fr - self.f_sw) / float(self.fade) if self.fade > 0 else 1.0     # fade 0: a hard cut, as anime does
         if self.prev is not None and t < 1.0:
             t = _smooth(t)
             ws[self.prev] += 1 - t
@@ -153,6 +153,34 @@ class _ViewMix:
             wv.outputs[0].keyframe_insert("default_value", frame=frame)
 
 
+def _fcurves(idb):
+    """all F-curves of an ID's action: Blender 4.4+ keeps them in slotted actions (layers -> strips -> channelbags)"""
+    ad = idb.animation_data
+    if not ad or not ad.action:
+        return []
+    act, fcs = ad.action, []
+    if hasattr(act, "layers") and len(act.layers):
+        for layer in act.layers:
+            for strip in layer.strips:
+                for cb in getattr(strip, "channelbags", []):
+                    fcs.extend(cb.fcurves)
+    if not fcs and hasattr(act, "fcurves"):
+        fcs = list(act.fcurves)
+    return fcs
+
+
+def _step_keys(nt, nodes):
+    """make these value nodes' keys step (CONSTANT) instead of easing between frames"""
+    tags = ['nodes["%s"]' % n.name for n in nodes]
+    n = 0
+    for fc in _fcurves(nt):
+        if any(t in fc.data_path for t in tags):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+                n += 1
+    return n
+
+
 def _sway_uv(nt, sway_node, top=0.42, widen=1.0):
     """UV warp: the robe's lower part swings sideways by sway * ((top - v)/top)^2 (feet and hem move, chest stays)"""
     Nn, Lk = nt.nodes, nt.links.new
@@ -217,26 +245,8 @@ class _WalkLayer:
         self.w = Nn.new("ShaderNodeValue"); self.w.outputs[0].default_value = 0.0
 
     def hold_keys(self, nt):
-        """make the drawing-number keys step (no blending between drawings): Blender 4.4+ keeps F-curves in slotted
-        actions (layers -> strips -> channelbags), older ones in action.fcurves"""
-        ad = nt.animation_data
-        if not ad or not ad.action:
-            return 0
-        act, fcs = ad.action, []
-        if hasattr(act, "layers") and len(act.layers):
-            for layer in act.layers:
-                for strip in layer.strips:
-                    for cb in getattr(strip, "channelbags", []):
-                        fcs.extend(cb.fcurves)
-        if not fcs and hasattr(act, "fcurves"):
-            fcs = list(act.fcurves)
-        n = 0
-        for fc in fcs:
-            if self.idx.name in fc.data_path:
-                for kp in fc.keyframe_points:
-                    kp.interpolation = "CONSTANT"
-                    n += 1
-        return n
+        """make the drawing-number keys step (no blending between drawings)"""
+        return _step_keys(nt, [self.idx])
 
     def mix(self, nt, a, b, kind):
         n = nt.nodes.new("ShaderNodeMix"); n.data_type = "RGBA" if kind == "rgb" else "FLOAT"
@@ -245,9 +255,9 @@ class _WalkLayer:
             nt.links.new(a, n.inputs[6]); nt.links.new(b, n.inputs[7]); return n.outputs[2]
         nt.links.new(a, n.inputs[2]); nt.links.new(b, n.inputs[3]); return n.outputs[0]
 
-    def set(self, w, idx, frame):
+    def set(self, w, idx, frame, hard=False):
         self.w.outputs[0].default_value = w
-        self.w.outputs[0].keyframe_insert("default_value", frame=frame)
+        self.w.outputs[0].keyframe_insert("default_value", frame=frame - 0.5 if hard else frame)
         prefs = bpy.context.preferences.edit
         old_interp = prefs.keyframe_new_interpolation_type
         prefs.keyframe_new_interpolation_type = "CONSTANT"
@@ -258,14 +268,15 @@ class _WalkLayer:
 
 class SheetMan:
     def __init__(self, name, cut_dir, height, cam, L=lambda f: f, lit=True, sun=None, blend=0.08,
-                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55, hold=True, hold_fade=6, feet=False, walk_dir=None):
+                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55, hold=True, hold_fade=6, feet=False, walk_dir=None, hard=False):
         info = json.load(open(os.path.join(cut_dir, "views.json")))
         self.feet_info = json.load(open(os.path.join(cut_dir, "feet.json"))) if feet and os.path.exists(os.path.join(cut_dir, "feet.json")) else None
         body = "b" if self.feet_info else "v"
         self.nv, self.blend, self.name, self.L, self.cam = info.get("nviews", 8), blend, name, L, cam
         self.lit = lit and os.path.exists(os.path.join(cut_dir, "n0.png"))
         self.sun = sun
-        self.hold = _Hold(self.nv, fade=hold_fade) if hold else None
+        self.hard = hard                       # hard: one drawing per frame, switches are cuts (keyed half a frame early,
+        self.hold = _Hold(self.nv, fade=0 if hard else hold_fade) if hold else None   # stepped: motion blur never mixes two)
         hp = info["height"]
         pad = 4 * hp / 545 if hp > 1000 else 4                    # the cutter's 4 px pad, scaled with the upgrade
         hgt = height * hp / (hp - 2 * pad)
@@ -431,7 +442,8 @@ class SheetMan:
         self.bob.location = (0, 0, bob)
         self.bob.rotation_euler = (0, math.radians(roll), 0)
         self.bob.keyframe_insert("location", frame=f); self.bob.keyframe_insert("rotation_euler", frame=f)
-        self.mix.set(ws, f)
+        fk = f - 0.5 if self.hard else f
+        self.mix.set(ws, fk)
         if self.foot_cards and feet is not None:
             from mathutils import Vector
             C = Vector(cam_pos)
@@ -447,13 +459,15 @@ class SheetMan:
                 ob.location = C + (P - C) * k
                 ob.scale = (k, k, k)
                 ob.keyframe_insert("location", frame=f); ob.keyframe_insert("scale", frame=f)
-                fmix.set(ws, f)
+                fmix.set(ws, fk)
         if self.walk is not None:
             ww, widx = walk if walk is not None else (0.0, 0)
-            self.walk.set(ww, widx, f)
+            if self.hard:
+                ww = 1.0 if ww >= 0.5 else 0.0
+            self.walk.set(ww, widx, f, hard=self.hard)
             for fw in self.foot_w:
                 fw.outputs[0].default_value = ww
-                fw.outputs[0].keyframe_insert("default_value", frame=f)
+                fw.outputs[0].keyframe_insert("default_value", frame=fk)
         for sw in self.sways:
             sw.outputs[0].default_value = sway
             sw.outputs[0].keyframe_insert("default_value", frame=f)
@@ -469,6 +483,10 @@ def finish_walks():
     for man in ALL:
         if getattr(man, "walk", None) is not None:
             n += man.walk.hold_keys(man.walk_nt)
+        if getattr(man, "hard", False):
+            n += _step_keys(man.walk_nt, list(man.mix.w) + ([man.walk.w] if man.walk else []))
+            for ob, fmix, fw in zip(man.foot_cards, man.foot_mix, man.foot_w):
+                n += _step_keys(ob.data.materials[0].node_tree, list(fmix.w) + [fw])
     print("KIT walk keys held:", n)
     return n
 
