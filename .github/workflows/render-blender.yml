@@ -1,29 +1,55 @@
 name: Render Blender shot in chunks
-# Runs when a blender/** branch is pushed. Each job renders one slice of the shot through the Blender Kit runner
-# (EEVEE, 1 sample) and publishes its MP4 to a render/<shot>-<run>-c<i> branch, like render-chunks.yml.
+# Renders only the pieces named in the pushed commit's message, then joins them with the newest earlier render of
+# every other piece. Put [render 3,4,5] (or [render 3-5], or [render all]) in the commit message; a push without it
+# renders nothing. Each piece is published to render/<shot>-n<chunks>-<run>-c<i>; the joined video goes to
+# render/<shot>-full-<run> (full.mp4, plus pieces.txt saying which run each piece came from).
 on:
   push:
     branches: ["blender/**"]
-    paths: ["blender/**", ".github/workflows/render-blender.yml"]
+    paths: ["blender/**", ".github/workflows/render-blender.yml", ".github/scripts/join_pieces.py"]
 permissions:
   contents: write
-concurrency:
-  group: blender-${{ github.ref }}
-  cancel-in-progress: true
 env:
   SHOT: s6-pov
   TOTAL: "450"
   CHUNKS: "18"
   ASSETS: clay_plaster,yellow_plaster,red_plaster_weathered,rustic_stone_wall_02,weathered_planks,weathered_brown_planks,stony_dirt_path,sandy_gravel_02,large_sandstone_blocks,dry_ground_rocks,citrus_orchard_road_puresky,wooden_barrels_01,wicker_basket_01,ceramic_vase_01,ceramic_vase_03,wooden_crate_01,wooden_crate_02,planter_pot_clay,wooden_bucket_01,brass_pot_01,wooden_lantern_01,antique_ceramic_vase_01,wicker_basket_02,wooden_stool_01,wild_rooibos_bush,searsia_lucida
   BL_DIR: blender-5.3.0-linux-x64
+  # Full 18-piece render made before piece naming; it supplies every piece not re-rendered since.
+  OLD_FULL_RUN: "48753595106"
+  OLD_FULL_CHUNKS: "18"
 jobs:
+  pieces:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.p.outputs.list }}
+    steps:
+      - id: p
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          n = int(os.environ["CHUNKS"]); m = re.search(r"\[render ([^\]]*)\]", os.environ.get("MSG", ""))
+          out = []
+          if m:
+              for part in m[1].replace(" ", "").split(","):
+                  if part == "all": out = list(range(n)); break
+                  a, _, b = part.partition("-")
+                  out += range(int(a), int(b or a) + 1)
+          out = sorted({i for i in out if 0 <= i < n})
+          print("pieces to render:", out or "none (no [render ...] in the commit message)")
+          open(os.environ["GITHUB_OUTPUT"], "a").write("list=" + json.dumps(out) + "\n")
+          PY
   render:
+    needs: pieces
+    if: needs.pieces.outputs.list != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        i: ${{ fromJSON(needs.pieces.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -63,10 +89,28 @@ jobs:
           tail -1 render.log | grep -q '"ok": true'
       - name: Publish chunk to a branch
         run: |
-          BR="render/${SHOT}-${{ github.run_id }}-c${{ matrix.i }}"
+          BR="render/${SHOT}-n${CHUNKS}-${{ github.run_id }}-c${{ matrix.i }}"
           mkdir pub && cp blender/kit/out/chunk.mp4 pub/ && cd pub
           git init -q -b "$BR"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Render chunk ${{ matrix.i }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/$BR"
+  join:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join the newest render of every piece
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 .github/scripts/join_pieces.py "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+      - name: Publish the joined video to a branch
+        run: |
+          BR="render/${SHOT}-full-${{ github.run_id }}"
+          mkdir pub && cp out/full.mp4 out/pieces.txt pub/ && cd pub
+          git init -q -b "$BR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Joined render of ${SHOT}"
           git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/$BR"
