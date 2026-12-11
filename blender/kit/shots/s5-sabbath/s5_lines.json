@@ -1,0 +1,85 @@
+{
+ "model": "gemini-3.8-flash-tts",
+ "voices": {
+  "N": "voice_hg4koei45shr",
+  "W": "Gacrux"
+ },
+ "base": {
+  "N": "A gripping storyteller with steady, intense energy, about 3.5 words a second. No whispering, no breaths. Say Allah the Arabic way, Allaah.",
+  "W": "An old, upright man of faith in a seaside town, plain American accent, no Middle Eastern accent. Calm, sincere, grieved. Never theatrical. No breaths. Say Allah the Arabic way, Allaah."
+ },
+ "lines": [
+  [
+   "N1",
+   "N",
+   "One morning, one side of town didn't open its doors. A man climbed a ladder to look over the wall. What he saw is in the Qur'an.",
+   "eerie cold-open hook, tense, a chill on the last sentence"
+  ],
+  [
+   "N2",
+   "N",
+   "Before that: a town by the sea. Allah forbade them to fish on the Sabbath.",
+   "storytelling, clear"
+  ],
+  [
+   "N3",
+   "N",
+   "It was a test. On the Sabbath, the fish came right up to the surface. Any other day? They didn't come.",
+   "intrigue, building, a beat before They didn't come"
+  ],
+  [
+   "N4",
+   "N",
+   "So some of them used a trick: nets set on Friday, fish collected on Sunday.",
+   "sly, brisk, pointed"
+  ],
+  [
+   "N5",
+   "N",
+   "One group warned them. Another asked the warners: why warn people Allah will destroy, or punish severely? The warners replied:",
+   "even, then a shrug in the voice"
+  ],
+  [
+   "W1",
+   "W",
+   "To be free of blame before your Lord. And maybe they'll fear Him.",
+   "sincere, steady"
+  ],
+  [
+   "N6",
+   "N",
+   "The trick went on. So the warners split the town with a wall. That wall.",
+   "ominous; That wall slow and pointed"
+  ],
+  [
+   "N7",
+   "N",
+   "Then came that morning. The man on the ladder looked down. They were apes.",
+   "a hushed, chilling reveal"
+  ],
+  [
+   "N8",
+   "N",
+   "The warners opened the door. The apes knew their relatives. Their relatives didn't know them. An ape would come to its relative, smell his clothes, and weep. The relative would ask it:",
+   "sad, quiet, slow"
+  ],
+  [
+   "W2",
+   "W",
+   "Didn't we forbid you?",
+   "grieved, quiet"
+  ],
+  [
+   "N9",
+   "N",
+   "And it nodded. Yes.",
+   "heavy"
+  ],
+  [
+   "N10",
+   "N",
+   "Allah saved those who forbade the evil. And to those who defied Him, He had said: \"Be apes, despised.\"",
+   "grave, final, slow"
+  ]
+ ]
+}

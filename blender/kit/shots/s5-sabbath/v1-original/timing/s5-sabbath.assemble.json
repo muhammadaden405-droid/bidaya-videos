@@ -1,0 +1,21 @@
+{
+ "video": "s5-sabbath-text.mp4",
+ "out": "s5-assembled.mp4",
+ "voice": "narration.wav",
+ "voice_gain": 1.0,
+ "captions": {
+  "style": "pop",
+  "words": "words-captions.json",
+  "max_words": 2,
+  "font": "Montserrat-Bold",
+  "size": 82,
+  "y": 0.68,
+  "stroke": 9,
+  "upper": true
+ },
+ "music": {
+  "preset": "none"
+ },
+ "sfx": [],
+ "fade_out": 0
+}

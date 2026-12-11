@@ -19,22 +19,37 @@ def wins(obs, w):
 
 
 # --- the man on the ladder: at the top in the hook, then we see him climb; he looks over and down
-BOT, TOPP = (-1.5, 3.7, 0), (-1.5, 4.45, 2.2)
-move(CLIMBER, [(0.0, TOPP), (1.15, TOPP), (1.2, BOT), (4.3, BOT)])
+BOT, TOPP = (-1.5, 4.0, 0), (-1.5, 4.4, 1.75)   # on the ladder's slope (y = 4.12 + 0.23 z, minus a little); shoulders at the wall top
+TOPP2 = (-1.5, 4.5, 2.15)                       # the opening: one rung higher, so from the closed side his face clears the wall
+move(CLIMBER, [(0.0, TOPP2), (1.15, TOPP2), (1.2, BOT), (4.3, BOT)])   # the hook: his face over the wall
 for fr in run(4.3, 6.1, 2):
     u = (T(fr) - 4.3) / 1.8
-    p_ = lerp(BOT, TOPP, u)
+    p_ = lerp(BOT, TOPP2, u)
     for r_ in CLIMBER.v.values():
         r_.place(fr, (p_[0], p_[1], p_[2] + 0.03 * math.sin(u * 6 * math.pi)))
-move(CLIMBER, [(6.1, TOPP)])
+move(CLIMBER, [(6.1, TOPP2), (8.1, TOPP2), (8.15, TOPP), (69.75, TOPP), (69.8, TOPP2)])   # the end loops to the hook
 CLIMBER.window([(0.0, 8.1), (48.7, 54.95), (69.8, 200)])
-CLIMBER.force.append((0.0, 200, "back"))
+CLIMBER.force.append((0.0, 200, "side"))        # always in profile: a flat back view reads as cardboard
 for t_ in (6.1, 51.0):
     CLIMBER.force.append((t_, t_ + 1.55 if t_ == 51.0 else t_ + 2.0, "side"))
-CLIMBER.arm(0, [(0, 120), (1.15, 120), (1.2, 150), (4.3, 150), (4.6, 120), (4.9, 160), (5.2, 120), (5.5, 160), (5.8, 130), (6.1, 150), (6.4, 120)])
-CLIMBER.arm(1, [(0, 120), (1.15, 120), (1.2, 150), (4.3, 150), (4.6, 160), (4.9, 120), (5.2, 160), (5.5, 120), (5.8, 160), (6.1, 150), (6.4, 120)])
+CLIMBER.force.append((S_RISE, NT(8.1), "front"))
+CLIMBER.force.append((0.0, S_GATE, "front"))     # the hook
+CLIMBER.force.append((69.8, 200, "front"))       # the loop back to the hook  # seen from the closed side of the wall: his face over the top
+# arms: from behind, hands grip the wall top (elbows out); climbing, hands go rung over rung; side-on at the top, forearms rest on the wall
+REST, RE_, PULL = (75, 30), (190, 0), (116, 40)   # profile: forearms on the wall top; reach up the rails; pull in at chest
+LEAN = REST
+FREST = (16, 6)                                   # the opening, seen from the front over the wall: arms down behind the wall
+def climb_arm(first):
+    k_ = [(0, FREST), (1.15, FREST), (1.2, (154, 0)), (4.3, (154, 0))]
+    for j_, t_ in enumerate((4.6, 4.9, 5.2, 5.5, 5.8)):
+        k_.append((t_, RE_ if (j_ % 2 == 0) == first else PULL))
+    k_ = [kk_ for kk_ in k_ if kk_[0] < S_RISE - 0.05]  # once we watch him from the closed side, his hands stay on the ladder, behind the wall
+    k_ += [(S_RISE - 0.04, k_[-1][1]), (S_RISE, FREST), (8.1, FREST), (8.15, REST), (48.6, LEAN), (50.95, LEAN), (51.0, REST), (52.5, REST), (52.55, LEAN), (69.75, LEAN), (69.8, FREST)]
+    return k_
 for i_ in (0, 1):
-    CLIMBER.elbow(i_, [(0, 40), (1.15, 40), (1.2, 30), (6.1, 30), (6.4, 40)])
+    k_ = climb_arm(i_ == 0)
+    CLIMBER.arm(i_, [(t_, v_[0]) for t_, v_ in k_])
+    CLIMBER.elbow(i_, [(t_, v_[1]) for t_, v_ in k_])
 CLIMBER.head_keys([(0, 0, 0, 0), (6.6, 0, 0, 0), (7.0, 0.01, -0.02, 14), (8.1, 0.01, -0.02, 14),
                    (48.6, 0, 0, 0), (51.6, 0, 0, 0), (52.0, 0.01, -0.025, 16), (55.0, 0.01, -0.025, 16), (69.8, 0, 0, 0)])
 

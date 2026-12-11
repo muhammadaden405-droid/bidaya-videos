@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 env:
   SHOT: s5-sabbath
-  TOTAL: "2154"
+  TOTAL: "2108"
   CHUNKS: "18"
   BL_DIR: blender-5.3.0-linux-x64
 jobs:

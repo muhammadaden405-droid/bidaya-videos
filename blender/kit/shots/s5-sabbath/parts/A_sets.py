@@ -87,9 +87,11 @@ LADDER = kit.empty((-1.5, 4.12, 0), "Ladder")
 LADDER.rotation_euler = (math.radians(-13), 0, 0)
 LWOOD = flat("#7A5634")
 for sx_ in (-0.22, 0.22):
-    wall_poly(f"LadderRail{sx_}", [(sx_ - 0.035, 0), (sx_ + 0.035, 0), (sx_ + 0.035, 3.55), (sx_ - 0.035, 3.55)], -0.02, LWOOD).parent = LADDER
-for j_ in range(11):
+    wall_poly(f"LadderRail{sx_}", [(sx_ - 0.035, 0), (sx_ + 0.035, 0), (sx_ + 0.035, 3.25), (sx_ - 0.035, 3.25)], -0.02, LWOOD).parent = LADDER   # top just under the wall top: never across his chest from the far side
+for j_ in range(10):
     wall_poly(f"LadderRung{j_}", [(-0.22, 0.28 + 0.31 * j_), (0.22, 0.28 + 0.31 * j_), (0.22, 0.32 + 0.31 * j_), (-0.22, 0.32 + 0.31 * j_)], -0.015, LWOOD).parent = LADDER
+for ob_ in LADDER.children:                    # real thickness: the ladder reads as wood from the side too, not a paper strip
+    m_ = ob_.modifiers.new("Thick", "SOLIDIFY"); m_.thickness = 0.07 if "Rail" in ob_.name else 0.045; m_.offset = 0
 # houses: the warners' side (behind the camera, seen in reverse shots) and the closed quarter behind the wall
 for i, (x, w, h, col) in enumerate(((-9.0, 4.0, 2.8, "#C4A87E"), (-4.5, 4.2, 3.0, "#CAB088"), (0.5, 4.4, 2.7, "#BEA27A"), (5.2, 4.0, 3.0, "#C8AC84"),
                                      (9.6, 4.2, 2.6, "#C0A47C"))):

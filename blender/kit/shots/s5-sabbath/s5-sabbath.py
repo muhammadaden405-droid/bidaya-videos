@@ -22,8 +22,22 @@ ENV = json.load(open(a.get("env", "shots/s5-sabbath/env.json")))
 random.seed(11)
 
 
-def q(t):            # absolute frame of a time
-    return int(round(t * FPS)) + 1
+TMAP = json.load(open(os.path.join(os.path.dirname(os.path.abspath(a.get("env", "shots/s5-sabbath/env.json"))), "tmap.json")))
+_TO, _TN = [p_[0] for p_ in TMAP], [p_[1] for p_ in TMAP]
+
+
+def _pw(x, xs, ys):
+    import bisect
+    i_ = max(1, min(len(xs) - 1, bisect.bisect_right(xs, x)))
+    return ys[i_ - 1] + (x - xs[i_ - 1]) * (ys[i_] - ys[i_ - 1]) / (xs[i_] - xs[i_ - 1])
+
+
+def NT(t_new):       # a time in the NEW voice -> script time (use it for anything written against the new narration)
+    return _pw(t_new, _TN, _TO)
+
+
+def q(t):            # absolute frame of a (script) time
+    return int(round(_pw(t, _TO, _TN) * FPS)) + 1
 
 
 def L(fr_abs):       # local frame of an absolute frame
@@ -31,7 +45,7 @@ def L(fr_abs):       # local frame of an absolute frame
 
 
 def T(fr_abs):
-    return (fr_abs - 1) / FPS
+    return _pw((fr_abs - 1) / FPS, _TN, _TO)
 
 
 def run(t0, t1, step=1):
@@ -1240,9 +1254,11 @@ LADDER = kit.empty((-1.5, 4.12, 0), "Ladder")
 LADDER.rotation_euler = (math.radians(-13), 0, 0)
 LWOOD = flat("#7A5634")
 for sx_ in (-0.22, 0.22):
-    wall_poly(f"LadderRail{sx_}", [(sx_ - 0.035, 0), (sx_ + 0.035, 0), (sx_ + 0.035, 3.55), (sx_ - 0.035, 3.55)], -0.02, LWOOD).parent = LADDER
-for j_ in range(11):
+    wall_poly(f"LadderRail{sx_}", [(sx_ - 0.035, 0), (sx_ + 0.035, 0), (sx_ + 0.035, 3.25), (sx_ - 0.035, 3.25)], -0.02, LWOOD).parent = LADDER   # top just under the wall top: never across his chest from the far side
+for j_ in range(10):
     wall_poly(f"LadderRung{j_}", [(-0.22, 0.28 + 0.31 * j_), (0.22, 0.28 + 0.31 * j_), (0.22, 0.32 + 0.31 * j_), (-0.22, 0.32 + 0.31 * j_)], -0.015, LWOOD).parent = LADDER
+for ob_ in LADDER.children:                    # real thickness: the ladder reads as wood from the side too, not a paper strip
+    m_ = ob_.modifiers.new("Thick", "SOLIDIFY"); m_.thickness = 0.07 if "Rail" in ob_.name else 0.045; m_.offset = 0
 # houses: the warners' side (behind the camera, seen in reverse shots) and the closed quarter behind the wall
 for i, (x, w, h, col) in enumerate(((-9.0, 4.0, 2.8, "#C4A87E"), (-4.5, 4.2, 3.0, "#CAB088"), (0.5, 4.4, 2.7, "#BEA27A"), (5.2, 4.0, 3.0, "#C8AC84"),
                                      (9.6, 4.2, 2.6, "#C0A47C"))):
@@ -1354,13 +1370,18 @@ close_set("sea")
 
 # ================================================================ timeline: shots (absolute seconds of narration.wav), camera per shot
 # (t0, set, cam_from, cam_to, aim_from, aim_to, lens)   positions relative to the set origin
-TOP = (-1.5, 4.62, 3.95)                       # the man's head at the top of the ladder
+TOP = (-1.5, 4.67, 3.5)                       # the man's head at the top of the ladder
 WF = (-0.6, 3.2, 1.58)                        # the warner's face (daytime)
+# viral cut: times are script times (the first cut's narration); NT(t) turns a time in the new voice into script time
+S_GATE, S_CLIMB, S_RISE, S_FACE = NT(1.29), NT(3.65), NT(4.79), NT(5.85)     # "one side of town" / "A man climbed" / "to look over" / "What he saw"
+S_SAVED = NT(63.2)                                                          # "Allah saved those who forbade the evil"
+YARD_HEAD = (-1.5, 4.5, 3.62)                                              # his face above the wall top, seen from the closed side
 SHOTS = [
-    (0.00, "town", (-0.35, 1.7, 1.0), (-0.3, 2.1, 1.1), TOP, TOP, 30),                                          # a man at the top of a ladder
-    (1.20, "town", (2.3, 0.9, 1.5), (2.1, 1.6, 1.5), (1.8, 5.0, 1.4), (1.8, 5.0, 1.4), 32),                     # one part of town never opened its doors
-    (4.25, "town", (-0.2, 0.5, 1.5), (-0.45, 1.4, 2.2), (-1.5, 4.8, 1.6), (-1.5, 4.8, 3.0), 30),               # a man climbed a ladder
-    (6.10, "town", (-2.7, 4.15, 4.05), (-2.6, 4.25, 4.1), (-1.5, 4.75, 3.82), (-1.5, 4.75, 3.78), 40),            # looked over the wall, and looked down
+    (0.00, "town", (-1.35, 7.4, 3.4), (-1.42, 7.0, 3.47), YARD_HEAD, YARD_HEAD, 36),                            # the hook: his face peering over the wall
+    (S_GATE, "town", (2.3, 0.9, 1.5), (2.1, 1.6, 1.5), (1.8, 5.0, 1.4), (1.8, 5.0, 1.4), 32),                  # one side of town didn't open its doors
+    (S_CLIMB, "town", (-4.4, 2.7, 1.2), (-4.2, 2.9, 2.0), (-1.5, 4.2, 1.3), (-1.5, 4.5, 2.6), 30),            # a man climbed a ladder
+    (S_RISE, "town", (-1.2, 8.7, 2.95), (-1.25, 8.2, 3.1), YARD_HEAD, YARD_HEAD, 32),                          # from the closed side: his face rises over the wall
+    (S_FACE, "town", (-1.4, 7.1, 3.45), (-1.45, 6.8, 3.5), YARD_HEAD, YARD_HEAD, 40),                           # what he saw...: push in on his face
     (8.10, "sea", (-6.0, -10.0, 6.0), (-4.0, -8.0, 5.0), (0.0, 10.0, 0.0), (0.0, 10.0, 0.0), 24),              # N2 go back to that town by the sea
     (11.70, "sea", (2.2, -2.6, 1.2), (1.6, -2.0, 1.2), (0.6, 3.0, 0.7), (0.6, 3.0, 0.7), 30),                  # forbade them to fish on the Sabbath
     (14.50, "sea", (1.0, 2.0, 2.3), (1.2, 2.7, 1.9), (2.0, 9.0, 0.0), (2.0, 9.0, 0.0), 28),                    # N3 the day the fish came
@@ -1368,45 +1389,46 @@ SHOTS = [
     (18.95, "sea", (1.0, 2.0, 2.3), (1.1, 2.4, 2.1), (2.0, 9.0, 0.0), (2.0, 9.0, 0.0), 28),                    # every other day: none
     (21.30, "sea", (0.2, -1.4, 1.6), (0.1, -1.0, 1.6), (0.0, 1.8, 1.45), (0.0, 1.8, 1.45), 34),                # N4 some of them came up with a trick
     (23.25, "sea", (-3.6, -1.2, 1.7), (-3.0, -0.8, 1.6), (0.0, 4.0, 0.4), (0.0, 4.0, 0.4), 28),                # Friday: nets and channels
-    (26.05, "sea", (1.2, 0.0, 2.8), (0.9, 0.5, 2.6), (0.0, 3.4, 0.0), (0.0, 3.4, 0.0), 30),                    # Saturday: the fish swim in, trapped
     (28.95, "sea", (2.4, -0.2, 1.3), (2.0, 0.2, 1.3), (0.0, 2.6, 0.8), (0.0, 2.6, 0.8), 32),                   # when the Sabbath ended, they collected them
-    (31.05, "sea", (0.55, -0.1, 1.6), (0.5, 0.15, 1.6), (0.0, 1.9, 1.55), (0.0, 1.9, 1.55), 40),               # as if they had never fished on the Sabbath
     (33.45, "town", (0.8, -1.3, 1.7), (0.6, -0.9, 1.7), (0.8, 3.3, 1.3), (0.8, 3.3, 1.3), 28),                 # N5 one group warned them
     (34.95, "town", (-2.3, -0.2, 1.6), (-2.4, 0.1, 1.6), (-3.2, 2.0, 1.5), (-3.2, 2.0, 1.5), 36),              # another group said: why bother
     (39.55, "town", (0.75, 2.6, 1.6), (0.65, 2.75, 1.6), WF, WF, 44),                                          # W1 so we have an excuse before our Lord
     (44.40, "town", (2.9, 1.1, 1.4), (2.7, 1.6, 1.4), (1.8, 4.9, 1.3), (1.8, 4.9, 1.3), 30),                   # N6 at night the warners shut themselves off
     (46.75, "town", (3.2, 2.9, 0.9), (3.0, 3.1, 0.95), (1.6, 4.95, 1.3), (1.6, 4.95, 1.3), 32),              # they locked the doors
-    (48.75, "town", (-0.4, 2.0, 1.05), (-0.38, 2.15, 1.08), TOP, TOP, 32),                                     # FREEZE: what did he see?
-    (51.00, "town", (-2.5, 4.25, 4.15), (-2.4, 4.35, 4.2), (-1.5, 4.8, 3.82), (-1.5, 4.8, 3.78), 42),         # N7 then he looked down
+    (48.75, "town", (-4.0, 3.3, 1.4), (-3.95, 3.35, 1.45), TOP, TOP, 34),                                     # FREEZE: what did he see?
+    (51.00, "town", (-3.6, 3.9, 3.55), (-3.45, 4.0, 3.6), (-1.5, 4.6, 3.15), (-1.5, 4.6, 3.1), 30),         # N7 then he looked down
     (52.55, "town", (-1.5, 5.0, 4.35), (-1.3, 5.4, 4.1), (0.4, 8.2, 0.5), (0.6, 8.0, 0.5), 28),                # they were apes
     (54.95, "town", (2.0, 0.6, 1.4), (2.0, 1.3, 1.4), (1.8, 6.5, 1.1), (1.8, 6.5, 1.0), 30),                   # N8 they opened the doors
     (56.15, "town", (2.2, 9.3, 1.5), (2.0, 9.0, 1.5), (1.7, 5.6, 1.2), (1.7, 5.6, 1.2), 30),                   # the apes knew their relatives
     (59.25, "town", (3.9, 6.1, 1.0), (3.75, 6.2, 1.0), (2.3, 6.1, 0.9), (2.3, 6.1, 0.9), 36),                  # came to them, smelled their clothes, wept
     (62.65, "town", (1.45, 7.3, 1.45), (1.45, 7.1, 1.48), (1.5, 5.6, 1.58), (1.5, 5.6, 1.58), 42),             # W2 didn't we forbid you?
     (64.20, "town", (2.7, 7.6, 1.25), (2.6, 7.45, 1.22), (1.5, 6.3, 0.85), (1.5, 6.3, 0.85), 36),            # N9 they nodded: yes
+    (S_SAVED, "town", (2.05, 8.7, 1.3), (1.95, 8.3, 1.35), (1.8, 5.4, 1.5), (1.8, 5.4, 1.5), 32),              # Allah saved those who forbade the evil
     (67.10, "town", (-1.0, 2.0, 4.5), (-2.0, -1.5, 7.5), (0.5, 7.5, 0.5), (0.5, 7.5, 0.5), 26),                # N10 Allah said: be apes, despised
-    (69.85, "town", (-0.4, 1.6, 0.95), (-0.33, 1.9, 1.05), TOP, TOP, 30),                                      # (loops to the man on the ladder)
+    (69.85, "town", (-1.3, 7.8, 3.36), (-1.35, 7.4, 3.4), YARD_HEAD, YARD_HEAD, 36),                            # (loops to his face over the wall)
 ]
 END_T = 71.77
-ORBIT = {0.00: 4, 8.10: 8, 14.50: -6, 23.25: 6, 33.45: -6, 52.55: 6, 56.15: -6, 67.10: 6, 69.85: 4}
+ORBIT = {8.10: 8, 14.50: -6, 23.25: 6, 33.45: -6, 52.55: 6, 56.15: -6, 67.10: 6}
 FX = {0.00: dict(ease="in_out"),
-      6.10: dict(zoom=(40, 46)),
+      S_RISE: dict(ease="in_out"),
+      S_FACE: dict(zoom=(40, 48), ease="in_out"),
+      S_SAVED: dict(ease="in_out"),
       17.30: dict(ease="in_out"),
-      31.05: dict(zoom=(40, 46)),
       39.55: dict(zoom=(42, 48)),
       46.75: dict(zoom=(32, 36)),
       48.75: dict(zoom=(32, 36)),
-      51.00: dict(zoom=(42, 50), ease="in_out"),
+      51.00: dict(zoom=(30, 36), ease="in_out"),
       52.55: dict(ease="expo"),
       62.65: dict(zoom=(42, 48)),
       67.10: dict(ease="in_out"),
       69.85: dict(ease="in_out")}
 EASE = {"in_out": smooth, "expo": lambda u: 1.0 if u >= 1 else 1 - 2 ** (-10 * u), "in": lambda u: u ** 3}
 HANDHELD = {1.20: 0.012, 52.55: 0.03, 54.95: 0.02, 56.15: 0.016, 59.25: 0.014}
-SMOOTH = {0.00, 8.10, 14.50, 18.95, 26.05, 48.75, 67.10, 69.85}
+SMOOTH = {0.00, S_RISE, S_FACE, 8.10, 14.50, 18.95, 48.75, S_SAVED, 67.10, 69.85}
 FREEZE = {48.75}
 ORIG = {"town": (0, 0, 0), "sea": (X2, 0, 0)}
 
+CAMV = {}
 def wob(t, seed):
     """smooth deterministic noise in about -1..1 (the same in every render chunk)"""
     a, b, c = seed * 1.618, seed * 2.718, seed * 0.577
@@ -1467,6 +1489,7 @@ for fr in range(A0, A1 + 1):
         ze = EASE[fx["zease"]](u) if "zease" in fx else e
         lens = fx["zoom"][0] + (fx["zoom"][1] - fx["zoom"][0]) * ze
     CAM.data.lens = lens
+    CAMV[fr] = (tuple(cp), tuple(ap), lens)
     CAM.data.keyframe_insert("lens", frame=L(fr))
     # dutch tilt: the camera's up direction (the aim's Z axis) turned about the view direction
     r0, r1 = fx.get("roll", (0.0, 0.0))
@@ -1506,22 +1529,37 @@ def wins(obs, w):
 
 
 # --- the man on the ladder: at the top in the hook, then we see him climb; he looks over and down
-BOT, TOPP = (-1.5, 3.7, 0), (-1.5, 4.45, 2.2)
-move(CLIMBER, [(0.0, TOPP), (1.15, TOPP), (1.2, BOT), (4.3, BOT)])
+BOT, TOPP = (-1.5, 4.0, 0), (-1.5, 4.4, 1.75)   # on the ladder's slope (y = 4.12 + 0.23 z, minus a little); shoulders at the wall top
+TOPP2 = (-1.5, 4.5, 2.15)                       # the opening: one rung higher, so from the closed side his face clears the wall
+move(CLIMBER, [(0.0, TOPP2), (1.15, TOPP2), (1.2, BOT), (4.3, BOT)])   # the hook: his face over the wall
 for fr in run(4.3, 6.1, 2):
     u = (T(fr) - 4.3) / 1.8
-    p_ = lerp(BOT, TOPP, u)
+    p_ = lerp(BOT, TOPP2, u)
     for r_ in CLIMBER.v.values():
         r_.place(fr, (p_[0], p_[1], p_[2] + 0.03 * math.sin(u * 6 * math.pi)))
-move(CLIMBER, [(6.1, TOPP)])
+move(CLIMBER, [(6.1, TOPP2), (8.1, TOPP2), (8.15, TOPP), (69.75, TOPP), (69.8, TOPP2)])   # the end loops to the hook
 CLIMBER.window([(0.0, 8.1), (48.7, 54.95), (69.8, 200)])
-CLIMBER.force.append((0.0, 200, "back"))
+CLIMBER.force.append((0.0, 200, "side"))        # always in profile: a flat back view reads as cardboard
 for t_ in (6.1, 51.0):
     CLIMBER.force.append((t_, t_ + 1.55 if t_ == 51.0 else t_ + 2.0, "side"))
-CLIMBER.arm(0, [(0, 120), (1.15, 120), (1.2, 150), (4.3, 150), (4.6, 120), (4.9, 160), (5.2, 120), (5.5, 160), (5.8, 130), (6.1, 150), (6.4, 120)])
-CLIMBER.arm(1, [(0, 120), (1.15, 120), (1.2, 150), (4.3, 150), (4.6, 160), (4.9, 120), (5.2, 160), (5.5, 120), (5.8, 160), (6.1, 150), (6.4, 120)])
+CLIMBER.force.append((S_RISE, NT(8.1), "front"))
+CLIMBER.force.append((0.0, S_GATE, "front"))     # the hook
+CLIMBER.force.append((69.8, 200, "front"))       # the loop back to the hook  # seen from the closed side of the wall: his face over the top
+# arms: from behind, hands grip the wall top (elbows out); climbing, hands go rung over rung; side-on at the top, forearms rest on the wall
+REST, RE_, PULL = (75, 30), (190, 0), (116, 40)   # profile: forearms on the wall top; reach up the rails; pull in at chest
+LEAN = REST
+FREST = (16, 6)                                   # the opening, seen from the front over the wall: arms down behind the wall
+def climb_arm(first):
+    k_ = [(0, FREST), (1.15, FREST), (1.2, (154, 0)), (4.3, (154, 0))]
+    for j_, t_ in enumerate((4.6, 4.9, 5.2, 5.5, 5.8)):
+        k_.append((t_, RE_ if (j_ % 2 == 0) == first else PULL))
+    k_ = [kk_ for kk_ in k_ if kk_[0] < S_RISE - 0.05]  # once we watch him from the closed side, his hands stay on the ladder, behind the wall
+    k_ += [(S_RISE - 0.04, k_[-1][1]), (S_RISE, FREST), (8.1, FREST), (8.15, REST), (48.6, LEAN), (50.95, LEAN), (51.0, REST), (52.5, REST), (52.55, LEAN), (69.75, LEAN), (69.8, FREST)]
+    return k_
 for i_ in (0, 1):
-    CLIMBER.elbow(i_, [(0, 40), (1.15, 40), (1.2, 30), (6.1, 30), (6.4, 40)])
+    k_ = climb_arm(i_ == 0)
+    CLIMBER.arm(i_, [(t_, v_[0]) for t_, v_ in k_])
+    CLIMBER.elbow(i_, [(t_, v_[1]) for t_, v_ in k_])
 CLIMBER.head_keys([(0, 0, 0, 0), (6.6, 0, 0, 0), (7.0, 0.01, -0.02, 14), (8.1, 0.01, -0.02, 14),
                    (48.6, 0, 0, 0), (51.6, 0, 0, 0), (52.0, 0.01, -0.025, 16), (55.0, 0.01, -0.025, 16), (69.8, 0, 0, 0)])
 
@@ -1662,7 +1700,7 @@ def runs(seq):
             prev = fr
             continue
         if cur is not None:
-            out.setdefault(cur, []).append(((f0 - 1) / FPS, prev / FPS))
+            out.setdefault(cur, []).append((T(f0), T(prev + 1)))
         cur, f0, prev = k, fr, fr
     return out
 
@@ -1713,6 +1751,32 @@ for P_ in Person.ALL:
         if fc.data_path == "scale" and fc.array_index == 0:
             for kp in fc.keyframe_points:
                 kp.interpolation = "CONSTANT"
+# ================================================================ flat-character audit (only with --arg audit=<file>): every frame where a person
+# is on screen, large enough to read, in a back or side view (flat cut-out angles). Summarised by shots/helpers/flat_audit.py.
+if a.get("audit"):
+    _rows = []
+    for fr in sorted(CAMV):
+        cp_, ap_, lens_ = CAMV[fr]
+        f_ = (Vector(ap_) - Vector(cp_)).normalized(); r_ = f_.cross(Vector((0, 0, 1))).normalized(); u_ = r_.cross(f_)
+        tv_ = 18.0 / lens_; th_ = tv_ * float(a.get("aspect", 0.5625))      # vertical Short: width / height
+        t_ = T(fr)
+        for P_ in Person.ALL:
+            if P_.wins is not None and not any(w0 <= t_ <= w1 for w0, w1 in P_.wins):
+                continue
+            vl_ = VIEW_LOG.get(P_.name, {})
+            v_ = next((k for k, ws in vl_.items() if any(w0 <= t_ <= w1 for w0, w1 in ws)), None)
+            if v_ not in ("back", "side"):
+                continue
+            px_, py_, pz_ = P_.pos(fr)
+            d_ = Vector((px_, py_, pz_ + 0.9)) - Vector(cp_); z_ = d_.dot(f_)
+            if z_ <= 0.2:
+                continue
+            x_, y_ = d_.dot(r_) / z_, d_.dot(u_) / z_
+            if abs(x_) > th_ * 1.05 or abs(y_) > tv_ * 1.1:
+                continue
+            _rows.append((round(t_, 3), P_.name, v_, round(x_ / th_, 2), round(1.75 / z_ / (2 * tv_), 3)))
+    json.dump(_rows, open(a.get("audit"), "w"))
+
 LF = bpy.data.node_groups.new("LightField", "ShaderNodeTree")
 LF.interface.new_socket("Color", in_out="OUTPUT", socket_type="NodeSocketColor")
 _ln = LF.nodes
