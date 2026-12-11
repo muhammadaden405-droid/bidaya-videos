@@ -173,32 +173,70 @@ def _sway_uv(nt, sway_node, top=0.42, widen=1.0):
 
 
 class _WalkLayer:
-    """a drawn walk cycle as two image sequences (colour+alpha, normals) on the card's own UVs, faded in by self.w"""
+    """a drawn walk cycle packed in one grid texture (walk_atlas.py): the drawing is picked by a keyed number, held
+    from half a frame before each frame so every motion-blur sample sees the same drawing. Faded in by self.w"""
 
-    def __init__(self, nt, seq_dir, with_normals):
+    def __init__(self, nt, walk_dir, with_normals):
         Nn, Lk = nt.nodes, nt.links.new
+        at = json.load(open(os.path.join(walk_dir, "walk.json")))["atlas"]
+        C, W, H, P, cw, ch = at["cols"], float(at["W"]), float(at["H"]), at["pad"], at["cw"], at["ch"]
         tc = Nn.new("ShaderNodeTexCoord")
-        self.texs = []
+        sp = Nn.new("ShaderNodeSeparateXYZ"); Lk(tc.outputs["UV"], sp.inputs[0])
+        self.idx = Nn.new("ShaderNodeValue"); self.idx.outputs[0].default_value = 0.0
 
-        def seq(first):
+        def m(op, x, y=None, c=None, clamp=False):
+            n = Nn.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+            for k, v in enumerate((x, y, c)):
+                if v is None:
+                    continue
+                if isinstance(v, (int, float)):
+                    n.inputs[k].default_value = v
+                else:
+                    Lk(v, n.inputs[k])
+            return n.outputs[0]
+        k = m("FLOOR", m("ADD", self.idx.outputs[0], 0.5))          # a whole drawing number, always
+        r = m("FLOOR", m("DIVIDE", k, float(C)))
+        c = m("MULTIPLY_ADD", r, -float(C), k)
+        u = m("ADD", sp.outputs[0], 0.0, clamp=True)
+        v = m("ADD", sp.outputs[1], 0.0, clamp=True)
+        U = m("ADD", m("MULTIPLY", u, cw / W), m("MULTIPLY_ADD", c, (cw + 2 * P) / W, P / W))
+        V = m("ADD", m("MULTIPLY", v, ch / H), m("MULTIPLY_ADD", r, -(ch + 2 * P) / H, 1 - (P + ch) / H))
+        uv = Nn.new("ShaderNodeCombineXYZ"); Lk(U, uv.inputs[0]); Lk(V, uv.inputs[1])
+
+        def tex(name, noncolor):
             t = Nn.new("ShaderNodeTexImage")
-            t.image = bpy.data.images.load(os.path.join(seq_dir, first), check_existing=True)
-            t.image.source = "SEQUENCE"
-            t.image_user.frame_duration = 100000          # no clamping: the shown file is (frame + offset)
-            t.image_user.frame_start = 1
-            t.image_user.use_auto_refresh = True
+            t.image = bpy.data.images.load(os.path.join(walk_dir, name), check_existing=True)
+            if noncolor:
+                t.image.colorspace_settings.name = "Non-Color"
             t.interpolation, t.extension = "Linear", "CLIP"
-            Lk(tc.outputs["UV"], t.inputs["Vector"])
-            self.texs.append(t)
+            Lk(uv.outputs[0], t.inputs["Vector"])
             return t
-        c = seq("c0001.png")
-        self.color, self.alpha = c.outputs["Color"], c.outputs["Alpha"]
-        self.normal = None
-        if with_normals:
-            n = seq("n0001.png")
-            n.image.colorspace_settings.name = "Non-Color"
-            self.normal = n.outputs["Color"]
+        cimg = tex("atlas_c.png", False)
+        self.color, self.alpha = cimg.outputs["Color"], cimg.outputs["Alpha"]
+        self.normal = tex("atlas_n.png", True).outputs["Color"] if with_normals else None
         self.w = Nn.new("ShaderNodeValue"); self.w.outputs[0].default_value = 0.0
+
+    def hold_keys(self, nt):
+        """make the drawing-number keys step (no blending between drawings): Blender 4.4+ keeps F-curves in slotted
+        actions (layers -> strips -> channelbags), older ones in action.fcurves"""
+        ad = nt.animation_data
+        if not ad or not ad.action:
+            return 0
+        act, fcs = ad.action, []
+        if hasattr(act, "layers") and len(act.layers):
+            for layer in act.layers:
+                for strip in layer.strips:
+                    for cb in getattr(strip, "channelbags", []):
+                        fcs.extend(cb.fcurves)
+        if not fcs and hasattr(act, "fcurves"):
+            fcs = list(act.fcurves)
+        n = 0
+        for fc in fcs:
+            if self.idx.name in fc.data_path:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+                    n += 1
+        return n
 
     def mix(self, nt, a, b, kind):
         n = nt.nodes.new("ShaderNodeMix"); n.data_type = "RGBA" if kind == "rgb" else "FLOAT"
@@ -210,9 +248,12 @@ class _WalkLayer:
     def set(self, w, idx, frame):
         self.w.outputs[0].default_value = w
         self.w.outputs[0].keyframe_insert("default_value", frame=frame)
-        for t in self.texs:
-            t.image_user.frame_offset = int(idx) + 1 - int(frame)
-            t.image_user.keyframe_insert("frame_offset", frame=frame)
+        prefs = bpy.context.preferences.edit
+        old_interp = prefs.keyframe_new_interpolation_type
+        prefs.keyframe_new_interpolation_type = "CONSTANT"
+        self.idx.outputs[0].default_value = float(idx)
+        self.idx.outputs[0].keyframe_insert("default_value", frame=frame - 0.5)
+        prefs.keyframe_new_interpolation_type = old_interp
 
 
 class SheetMan:
@@ -253,7 +294,8 @@ class SheetMan:
         self.sways = []
         sw = Nn.new("ShaderNodeValue"); sw.outputs[0].default_value = 0.0; self.sways.append(sw)
         self.mix = _ViewMix(nt, cut_dir, self.nv, self.lit, uv=_sway_uv(nt, sw, widen=widen), prefix=body)
-        self.walk = _WalkLayer(nt, os.path.join(walk_dir, "seq"), self.lit) if walk_dir else None
+        self.walk = _WalkLayer(nt, walk_dir, self.lit) if walk_dir else None
+        self.walk_nt = nt
         m_col, m_alpha, m_nrm = self.mix.color, self.mix.alpha, self.mix.normal
         if self.walk:
             m_col = self.walk.mix(nt, m_col, self.walk.color, "rgb")
@@ -419,6 +461,16 @@ class SheetMan:
             sd = self.sun.rotation_euler.to_matrix() @ __import__("mathutils").Vector((0, 0, 1))   # unparented sun: no depsgraph needed
             eye = (pos[0] + sd.x * 100, pos[1] + sd.y * 100)
             self.cmix.set(_view_weights(self.nv, 0.02, pos, yaw_deg, eye), f)
+
+
+def finish_walks():
+    """call once after all key() calls: drawn walks step from drawing to drawing"""
+    n = 0
+    for man in ALL:
+        if getattr(man, "walk", None) is not None:
+            n += man.walk.hold_keys(man.walk_nt)
+    print("KIT walk keys held:", n)
+    return n
 
 
 def sheet_lighting(sun):

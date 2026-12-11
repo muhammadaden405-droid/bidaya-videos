@@ -25,6 +25,7 @@ ap.add_argument("--stand", type=int, default=0)
 ap.add_argument("--ref", required=True, help="the sheet view these frames replace (sets scale and framing)")
 ap.add_argument("--widen", type=float, default=1.3)
 ap.add_argument("--n", type=int, default=7)
+ap.add_argument("--drop", default="", help="extra in-betweens to leave out (ghosted), e.g. p67_02,p23_03")
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
 
@@ -39,6 +40,8 @@ for k, a in enumerate(order):
     frames.append((os.path.join(args.keys, f"f{a}.png"), k / len(order)))
     for i in range(1, N + 1):
         if (a, b) in snaps and i in drop:
+            continue
+        if f"p{a}{b}_{i:02d}" in set(args.drop.split(",")):
             continue
         frames.append((os.path.join(args.film, f"p{a}{b}_{i:02d}.png"), (k + i / (N + 1)) / len(order)))
 frames.append((os.path.join(args.keys, f"f{args.stand}.png"), -1.0))
@@ -76,7 +79,18 @@ def key_out(img):
     band = ndi.binary_dilation(bgm, iterations=2) & ~ndi.binary_erosion(bgm, iterations=1)
     alpha[band] = np.clip((dist[band] - 6) / 18.0, 0, 1)
     alpha = np.maximum(alpha, (~ndi.binary_dilation(bgm, iterations=2)).astype(np.float32))
+    # at the feet nothing is near beige (skin, sandals, red robe): clear even tiny gaps there, with a looser match
+    ys2, xs2 = np.nonzero(~bgm)
+    if len(ys2):
+        y_feet = ys2.min() + 0.82 * (ys2.max() - ys2.min())
+        low = np.zeros_like(bgm); low[int(y_feet):] = True
+        bgm |= low & (dist < 34)
+    # beige flecks stuck on the outline (pale pixels within 2 px of the background) go too
+    nearbg = ndi.binary_dilation(bgm, iterations=2) & (dist < 38)
+    alpha[nearbg] = 0.0
     alpha = ndi.minimum_filter(alpha, size=3)                           # pull the edge in 1 px: no beige fringe
+    alpha = ndi.gaussian_filter(alpha, 0.8)                             # the GIF's dithered outline -> a smooth line
+    alpha = np.clip((alpha - 0.5) * 2.2 + 0.5, 0, 1)
     solid = alpha > 0.98
     _, (iy, ix) = ndi.distance_transform_edt(~solid, return_indices=True)
     col = a[iy, ix]                                                     # edge colour from the nearest solid pixel

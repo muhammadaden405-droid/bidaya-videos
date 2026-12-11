@@ -49,7 +49,7 @@ def lerp(p, q, u):
     return tuple(x + (y - x) * u for x, y in zip(p, q))
 
 
-kit.setup(view="AgX", look="Medium High Contrast", bloom=0, motion_blur=0.35, world="#9FB4C8")
+kit.setup(view="AgX", look="Medium High Contrast", bloom=0, motion_blur=a.get("mb", 0.35, float), world="#9FB4C8")
 sc = bpy.context.scene
 
 
@@ -513,5 +513,6 @@ for fr in range(1, FR1 + 1):                 # from frame 1 always, so the view 
     SCH.key(fr, SCH_POS, SCH_YAW, pos, 0.004 * math.sin(t * 1.9) + talk * 0.005 * abs(math.sin(t * 7.0)),
             0.4 * math.sin(t * 0.8) + talk * 0.9 * math.sin(t * 2.1), write=wr)
 
+assert sheetman.finish_walks() > 0, "drawn-walk keys were not found to hold"
 sheetman.sheet_lighting(sun)
 sb.finish(bloom=0.16, vignette=0.3, grain=0.02, haze=0.3, haze_color="#F4CFA0", haze_start=7.0, haze_depth=55.0, paint=0)
