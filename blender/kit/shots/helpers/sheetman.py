@@ -40,13 +40,46 @@ def _smooth(u):
     return u * u * (3 - 2 * u)
 
 
-def _view_weights(nv, blend, pos, yaw_deg, eye):
+def _view_u(nv, pos, yaw_deg, eye):
+    """camera bearing around the man in view steps (0 = front view, 1 = next view, ...)"""
     dx, dy = eye[0] - pos[0], eye[1] - pos[1]
     yw = math.radians(yaw_deg)
     fx, fy = math.cos(yw), math.sin(yw)
     rx, ry = fy, -fx
     ang = math.degrees(math.atan2(dx * rx + dy * ry, dx * fx + dy * fy)) % 360.0
-    u = ang / (360.0 / nv)
+    return ang / (360.0 / nv)
+
+
+class _Hold:
+    """view switching with hysteresis: a card shows ONE drawn view, and only crossfades (over `fade` frames) once the
+    camera has moved clearly past the half-way bearing. A lingering camera never sits half-blended between two
+    drawings (that was the ghosted beard / doubled eye band). Feed it every frame from 1 in order, so separately
+    rendered chunks agree."""
+
+    def __init__(self, nv, margin=0.14, fade=6):
+        self.nv, self.margin, self.fade = nv, margin, fade
+        self.cur, self.prev, self.f_sw, self.last = None, None, -999, None
+
+    def step(self, fr, u):
+        nv = self.nv
+        if self.cur is None:
+            self.cur = int(round(u)) % nv
+        d = (u - self.cur + nv / 2) % nv - nv / 2                 # signed distance from the shown view, in steps
+        if abs(d) > 0.5 + self.margin:
+            self.prev, self.cur, self.f_sw = self.cur, int(round(u)) % nv, fr
+        ws = [0.0] * nv
+        t = (fr - self.f_sw) / float(self.fade)
+        if self.prev is not None and t < 1.0:
+            t = _smooth(t)
+            ws[self.prev] += 1 - t
+            ws[self.cur] += t
+        else:
+            ws[self.cur] = 1.0
+        return ws
+
+
+def _view_weights(nv, blend, pos, yaw_deg, eye):
+    u = _view_u(nv, pos, yaw_deg, eye)
     i0 = int(math.floor(u)) % nv
     s = u - math.floor(u)
     t = _smooth((s - (0.5 - blend)) / (2 * blend))
@@ -59,7 +92,7 @@ def _view_weights(nv, blend, pos, yaw_deg, eye):
 class _ViewMix:
     """node group-ish helper: N image textures mixed by N value nodes. outputs colour, coverage alpha, (normal colour)"""
 
-    def __init__(self, nt, d, nv, with_normals, solid_cover=True):
+    def __init__(self, nt, d, nv, with_normals, solid_cover=True, uv=None):
         Nn, Lk = nt.nodes, nt.links.new
         self.w = []
         col = wa = cov = nrm = None
@@ -74,6 +107,8 @@ class _ViewMix:
             t = Nn.new("ShaderNodeTexImage")
             t.image = bpy.data.images.load(os.path.join(d, f"v{i}.png"), check_existing=True)
             t.interpolation, t.extension = "Linear", "CLIP"
+            if uv is not None:
+                Lk(uv, t.inputs["Vector"])
             wv = Nn.new("ShaderNodeValue"); wv.outputs[0].default_value = 1.0 if i == 0 else 0.0
             self.w.append(wv)
             m = Nn.new("ShaderNodeMath"); m.operation = "MULTIPLY"; Lk(t.outputs["Alpha"], m.inputs[0]); Lk(wv.outputs[0], m.inputs[1])
@@ -91,6 +126,8 @@ class _ViewMix:
                 tn.image = bpy.data.images.load(os.path.join(d, f"n{i}.png"), check_existing=True)
                 tn.image.colorspace_settings.name = "Non-Color"
                 tn.interpolation, tn.extension = "Linear", "CLIP"
+                if uv is not None:
+                    Lk(uv, tn.inputs["Vector"])
                 nn = scale(tn.outputs["Color"], m.outputs[0])
             if col is None:
                 col, wa, cov, nrm = c, m.outputs[0], cvo, nn
@@ -116,13 +153,28 @@ class _ViewMix:
             wv.outputs[0].keyframe_insert("default_value", frame=frame)
 
 
+def _sway_uv(nt, sway_node, top=0.42):
+    """UV warp: the robe's lower part swings sideways by sway * ((top - v)/top)^2 (feet and hem move, chest stays)"""
+    Nn, Lk = nt.nodes, nt.links.new
+    tc = Nn.new("ShaderNodeTexCoord")
+    sp = Nn.new("ShaderNodeSeparateXYZ"); Lk(tc.outputs["UV"], sp.inputs[0])
+    a = Nn.new("ShaderNodeMath"); a.operation = "SUBTRACT"; a.inputs[0].default_value = top; Lk(sp.outputs[1], a.inputs[1])
+    b = Nn.new("ShaderNodeMath"); b.operation = "DIVIDE"; b.use_clamp = True; Lk(a.outputs[0], b.inputs[0]); b.inputs[1].default_value = top
+    c = Nn.new("ShaderNodeMath"); c.operation = "POWER"; Lk(b.outputs[0], c.inputs[0]); c.inputs[1].default_value = 2.0
+    d = Nn.new("ShaderNodeMath"); d.operation = "MULTIPLY"; Lk(c.outputs[0], d.inputs[0]); Lk(sway_node.outputs[0], d.inputs[1])
+    e = Nn.new("ShaderNodeMath"); e.operation = "SUBTRACT"; Lk(sp.outputs[0], e.inputs[0]); Lk(d.outputs[0], e.inputs[1])
+    cb = Nn.new("ShaderNodeCombineXYZ"); Lk(e.outputs[0], cb.inputs[0]); Lk(sp.outputs[1], cb.inputs[1])
+    return cb.outputs[0]
+
+
 class SheetMan:
     def __init__(self, name, cut_dir, height, cam, L=lambda f: f, lit=True, sun=None, blend=0.08,
-                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55):
+                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55, hold=True, hold_fade=6):
         info = json.load(open(os.path.join(cut_dir, "views.json")))
         self.nv, self.blend, self.name, self.L, self.cam = info.get("nviews", 8), blend, name, L, cam
         self.lit = lit and os.path.exists(os.path.join(cut_dir, "n0.png"))
         self.sun = sun
+        self.hold = _Hold(self.nv, fade=hold_fade) if hold else None
         hp = info["height"]
         pad = 4 * hp / 545 if hp > 1000 else 4                    # the cutter's 4 px pad, scaled with the upgrade
         hgt = height * hp / (hp - 2 * pad)
@@ -146,7 +198,9 @@ class SheetMan:
         self.card.visible_shadow = False
         m, nt = _mat(name + "Views")
         Nn, Lk = nt.nodes, nt.links.new
-        self.mix = _ViewMix(nt, cut_dir, self.nv, self.lit)
+        self.sways = []
+        sw = Nn.new("ShaderNodeValue"); sw.outputs[0].default_value = 0.0; self.sways.append(sw)
+        self.mix = _ViewMix(nt, cut_dir, self.nv, self.lit, uv=_sway_uv(nt, sw))
         tr, mxs, out = Nn.new("ShaderNodeBsdfTransparent"), Nn.new("ShaderNodeMixShader"), Nn.new("ShaderNodeOutputMaterial")
         if self.lit:
             bs = Nn.new("ShaderNodeBsdfPrincipled")
@@ -180,7 +234,8 @@ class SheetMan:
                 aim.location = (0, 0, 1000.0)                      # a sun light points down its -Z: +Z is toward the sun
             self.caster = card(name + "Caster", aim)
             cm, cnt = _mat(name + "CasterMat")
-            self.cmix = _ViewMix(cnt, cut_dir, self.nv, False, solid_cover=False)
+            csw = cnt.nodes.new("ShaderNodeValue"); csw.outputs[0].default_value = 0.0; self.sways.append(csw)
+            self.cmix = _ViewMix(cnt, cut_dir, self.nv, False, solid_cover=False, uv=_sway_uv(cnt, csw))
             ctr, cdf, cmx, co = (cnt.nodes.new("ShaderNodeBsdfTransparent"), cnt.nodes.new("ShaderNodeBsdfDiffuse"),
                                  cnt.nodes.new("ShaderNodeMixShader"), cnt.nodes.new("ShaderNodeOutputMaterial"))
             gt = cnt.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = 0.5
@@ -219,14 +274,24 @@ class SheetMan:
         self.contact.visible_shadow = False
         ALL.append(self)
 
-    def key(self, fr, pos, yaw_deg, cam_pos, bob=0.0, roll=0.0):
+    def key(self, fr, pos, yaw_deg, cam_pos, bob=0.0, roll=0.0, write=True, sway=0.0):
+        """write=False only advances the view-switch state (call it for every frame from 1 so chunks agree)"""
+        if self.hold is not None:
+            ws = self.hold.step(fr, _view_u(self.nv, pos, yaw_deg, cam_pos))
+        else:
+            ws = _view_weights(self.nv, self.blend, pos, yaw_deg, cam_pos)
+        if not write:
+            return
         f = self.L(fr)
         self.root.location = (pos[0], pos[1], 0.0)
         self.root.keyframe_insert("location", frame=f)
         self.bob.location = (0, 0, bob)
         self.bob.rotation_euler = (0, math.radians(roll), 0)
         self.bob.keyframe_insert("location", frame=f); self.bob.keyframe_insert("rotation_euler", frame=f)
-        self.mix.set(_view_weights(self.nv, self.blend, pos, yaw_deg, cam_pos), f)
+        self.mix.set(ws, f)
+        for sw in self.sways:
+            sw.outputs[0].default_value = sway
+            sw.outputs[0].keyframe_insert("default_value", frame=f)
         if self.caster is not None:
             sd = self.sun.rotation_euler.to_matrix() @ __import__("mathutils").Vector((0, 0, 1))   # unparented sun: no depsgraph needed
             eye = (pos[0] + sd.x * 100, pos[1] + sd.y * 100)

@@ -49,7 +49,7 @@ def lerp(p, q, u):
     return tuple(x + (y - x) * u for x, y in zip(p, q))
 
 
-kit.setup(view="AgX", look="Medium High Contrast", bloom=0, motion_blur=0, world="#9FB4C8")
+kit.setup(view="AgX", look="Medium High Contrast", bloom=0, motion_blur=0.35, world="#9FB4C8")
 sc = bpy.context.scene
 
 
@@ -159,43 +159,81 @@ DOORW = pbr("weathered_brown_planks", 0.9)
 box("Ground", -40, -40, -0.1, 60, 40, 0.0, pbr("stony_dirt_path", 2.5))
 box("LaneDust", -1.55, -16, 0.0, 1.55, 2.6, 0.003, pbr("sandy_gravel_02", 2.0, bump=0.6))
 W = 1.6
+BEAM = pbr("weathered_planks", 0.6, tint="#5A3E28")
+
+
+def beam(name, x, y, z, out):
+    """a round roof beam (viga) poking out of a wall by `out` metres (sign = direction along x)"""
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.065, depth=abs(out) + 0.3, vertices=12,
+                                        location=(x + out / 2 - (0.15 if out > 0 else -0.15), y, z), rotation=(0, math.pi / 2, 0))
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.data.materials.append(BEAM)
+    return ob
+
+
 # left side houses (x <= -1.6): segments with different heights and finishes
 for y0, y1, h, m in ((-16, -9.5, 3.4, PL), (-9.5, -5.0, 3.9, STN), (-5.0, -1.2, 3.2, PLY), (-1.2, 2.6, 3.7, WRN)):
     box(f"HouseL{y0}", -W - 4, y0, 0, -W, y1, h, m)
-    for k in range(int((y1 - y0) / 0.7)):                       # roof beams poking out of the wall
-        yy = y0 + 0.35 + k * 0.7
-        box(f"VigaL{y0}_{k}", -W, yy - 0.06, h - 0.45, -W + 0.32, yy + 0.06, h - 0.33, WOOD)
+    for k in range(int((y1 - y0) / 0.8)):                       # roof beams poking out just under the parapet
+        beam(f"VigaL{y0}_{k}", -W, y0 + 0.4 + k * 0.8, h - 0.5, 0.38)
 # right side houses (x >= 1.6), broken by the alley at y -0.6..1.0
 for y0, y1, h, m in ((-16, -8.0, 3.6, STN), (-8.0, -3.2, 3.3, PLR), (-3.2, -0.6, 3.8, PL), (1.0, 2.6, 3.5, PLY)):
     box(f"HouseR{y0}", W, y0, 0, W + 4, y1, h, m)
-    for k in range(int((y1 - y0) / 0.7)):
-        yy = y0 + 0.35 + k * 0.7
-        box(f"VigaR{y0}_{k}", W - 0.32, yy - 0.06, h - 0.45, W, yy + 0.06, h - 0.33, WOOD)
-# the end wall with the scholar's doorway (x -0.55..0.55, 2.25 high)
+    for k in range(int((y1 - y0) / 0.8)):
+        beam(f"VigaR{y0}_{k}", W, y0 + 0.4 + k * 0.8, h - 0.5, -0.38)
+# the end wall with the scholar's doorway (x -0.55..0.55, 2.25 high), two small windows, an awning, a warm lamp-lit inside
 box("EndL", -W - 4, 2.6, 0, -0.55, 3.2, 3.6, PL)
 box("EndR", 0.55, 2.6, 0, W + 4, 3.2, 3.6, PL)
 box("EndTop", -0.55, 2.6, 2.25, 0.55, 3.2, 3.6, PL)
 box("Lintel", -0.7, 2.55, 2.2, 0.7, 2.62, 2.36, WOOD)
-box("DoorDark", -0.6, 3.15, 0, 0.6, 3.6, 2.3, flat_dark("#0E0A08"))
-box("DoorLeaf", 0.5, 2.62, 0, 0.56, 3.5, 2.2, DOORW)
+for nm, x0 in (("WinL", -1.38), ("WinR", 0.98)):
+    box(nm, x0, 2.56, 1.55, x0 + 0.4, 2.62, 2.05, flat_dark("#120C08"))
+    box(nm + "Sill", x0 - 0.06, 2.5, 1.5, x0 + 0.46, 2.62, 1.56, WOOD)
+    box(nm + "Top", x0 - 0.06, 2.5, 2.05, x0 + 0.46, 2.62, 2.11, WOOD)
+    for k in range(3):                                          # wooden bars
+        xx = x0 + 0.1 + k * 0.1
+        box(f"{nm}Bar{k}", xx - 0.012, 2.53, 1.56, xx + 0.012, 2.56, 2.05, WOOD)
+box("Awning", -0.9, 2.0, 2.44, 0.9, 2.62, 2.49, WOOD)
+for k, xx in enumerate((-0.82, 0.82)):
+    box(f"AwnPost{k}", xx - 0.035, 2.03, 0.0, xx + 0.035, 2.1, 2.44, WOOD)
+inside = new_mat("Inside")[0]                                    # a dim, lamp-warm room behind the door
+nti = inside.node_tree
+bsi, emi, adi, oi = (nti.nodes.new("ShaderNodeBsdfPrincipled"), nti.nodes.new("ShaderNodeEmission"),
+                     nti.nodes.new("ShaderNodeAddShader"), nti.nodes.new("ShaderNodeOutputMaterial"))
+bsi.inputs["Base Color"].default_value = kit.rgb("#3A2616")
+emi.inputs["Color"].default_value = kit.rgb("#C07A3A"); emi.inputs["Strength"].default_value = 0.12
+nti.links.new(bsi.outputs[0], adi.inputs[0]); nti.links.new(emi.outputs[0], adi.inputs[1]); nti.links.new(adi.outputs[0], oi.inputs["Surface"])
+box("DoorDark", -0.6, 4.4, 0, 0.6, 4.5, 2.3, inside)
+box("DoorSideL", -0.6, 3.2, 0, -0.55, 4.4, 2.3, inside)
+box("DoorSideR", 0.55, 3.2, 0, 0.6, 4.4, 2.3, inside)
+box("DoorCeil", -0.6, 3.2, 2.25, 0.6, 4.4, 2.3, inside)
+leaf = box("DoorLeaf", 0.0, 0.0, 0.0, -0.06, 1.05, 2.18, DOORW)     # hinged on the right jamb, swung half open inwards
+leaf.location, leaf.rotation_euler = (0.55, 2.66, 0.0), (0, 0, math.radians(38))
 box("Step", -0.7, 2.25, 0, 0.7, 2.62, 0.12, pbr("large_sandstone_blocks", 1.0))
-# the alley to the right: walls along it, open at the far end onto low hills
-for x0, x1, h, m in ((W, 7.0, 3.4, WRN), (7.0, 12.0, 3.0, STN), (12.0, 16.0, 2.6, PL)):
+# the alley to the right: walls along it, open at the far end. A low courtyard wall (x 3.6..6.4) lets the evening sun
+# pour a pool of light across the alley floor: that is where he walks to.
+for x0, x1, h, m in ((W, 3.6, 3.4, WRN), (3.6, 6.4, 1.05, STN), (6.4, 12.0, 3.0, STN), (12.0, 16.0, 2.6, PL)):
     box(f"AlleyS{x0}", x0, -4.6, 0, x1, -0.6, h, m)
-    box(f"AlleyN{x0}", x0, 1.0, 0, x1, 5.0, h + 0.3, PLY if m is PL else m)
+for x0, x1, h, m in ((W, 7.0, 3.7, PLY), (7.0, 12.0, 3.3, STN), (12.0, 16.0, 2.9, PLY)):
+    box(f"AlleyN{x0}", x0, 1.0, 0, x1, 5.0, h, m)
+box("Coping", 3.6, -0.75, 1.05, 6.4, -0.55, 1.12, pbr("large_sandstone_blocks", 1.0))
 box("AlleyDust", W, -0.6, 0.0, 40, 1.0, 0.003, pbr("sandy_gravel_02", 2.0, bump=0.6))
-# low hills far beyond the alley's end
-hills = pbr("dry_ground_rocks", 6.0)
-for k, (cx, cy, r, hz) in enumerate(((34, -6, 10, 3.2), (40, 6, 12, 4.0), (30, 14, 8, 2.4))):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(cx, cy, 0), segments=32, ring_count=16)
+box("Yard", 3.6, -4.6, 0.0, 6.4, -0.6, 0.003, pbr("sandy_gravel_02", 2.0, bump=0.6))
+# soft desert hills far beyond the alley's end
+hills = pbr("sandy_gravel_02", 40.0, tint="#D9B58A")
+for k, (cx, cy, r, hz) in enumerate(((70, -14, 30, 5.0), (85, 16, 36, 7.0), (60, 30, 22, 3.6))):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(cx, cy, 0), segments=48, ring_count=24)
     ob = bpy.context.active_object
     ob.scale = (r, r, hz)
     ob.data.materials.append(hills)
+    bpy.ops.object.shade_smooth()
 
 # ================================================================ props (real 3D models)
 
 
-def prop(mid, loc, rot=0.0, scale=1.0):
+def prop(mid, loc, rot=0.0, scale=1.0, keep=None):
+    """import a glTF model under one empty; `keep`: only the node names starting with it (others are deleted)"""
     p = os.path.join(ASSETS, "models", mid, mid + ".gltf")
     if not os.path.exists(p):
         print("KIT note: no model", mid)
@@ -203,31 +241,40 @@ def prop(mid, loc, rot=0.0, scale=1.0):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=p)
     new = [o for o in bpy.data.objects if o not in before]
+    if keep:
+        for o in [o for o in new if o.type == "MESH" and not o.name.startswith(keep)]:
+            bpy.data.objects.remove(o, do_unlink=True)
+        new = [o for o in bpy.data.objects if o not in before]
     root = kit.empty(loc, "Prop_" + mid)
     for o in new:
         if o.parent is None:
             o.parent = root
+            if keep:
+                o.location = (0, 0, 0)
     root.rotation_euler = (0, 0, math.radians(rot))
     root.scale = (scale,) * 3
 
 
-prop("wooden_barrels_01", (-1.25, -3.8, 0), 20)
-prop("wicker_basket_01", (-1.3, -2.6, 0), 0)
-prop("ceramic_vase_01", (1.32, -1.6, 0), 0)
-prop("ceramic_vase_03", (1.3, -2.1, 0), 40)
+prop("wooden_barrels_01", (-1.2, -3.8, 0), 20, keep="wooden_barrels_01_barrel01")
+prop("wicker_basket_01", (-1.3, -2.7, 0), 0)
+prop("planter_pot_clay", (1.3, -1.7, 0), 0, 1.25)
+prop("planter_pot_clay", (1.36, -2.3, 0), 40, 0.9)
 prop("wooden_crate_01", (1.2, -6.4, 0), 12)
 prop("wooden_crate_02", (1.25, -7.0, 0), -8)
-prop("planter_pot_clay", (-1.3, 1.9, 0), 0)
-prop("wooden_bucket_01", (0.9, 2.2, 0), 0)
-prop("antique_ceramic_vase_01", (-1.32, -8.6, 0), 0)
-prop("wicker_basket_02", (5.0, 0.75, 0), 0)
+prop("planter_pot_clay", (-1.25, 1.95, 0), 0)
+prop("wooden_bucket_01", (1.05, 2.25, 0), 0)
+prop("brass_pot_01", (-1.3, -8.6, 0), 0)
+prop("wooden_lantern_01", (-0.98, 2.3, 0), 0)
+prop("wicker_basket_02", (7.2, 0.75, 0), 0)
 prop("wooden_stool_01", (-1.2, 0.9, 0), 30)
+prop("searsia_lucida", (5.0, -2.4, 0), 0, 1.2)
 prop("wild_rooibos_bush", (14.0, 0.8, 0), 0)
 prop("searsia_lucida", (17.0, -0.4, 0), 0)
 
-# ================================================================ sky: low golden sun straight down the alley (+X)
+# ================================================================ light: a low warm evening sun from behind the cameraman
 info = json.load(open(os.path.join(ASSETS, "analysis.json")))["hdris"]["citrus_orchard_road_puresky"]
-rot = math.pi - 2 * math.pi * (info["sun_u"] - 0.5)          # turns the HDRI so its sun sits at +X
+SUN_AZ, SUN_EL = math.radians(a.get("az", -76, float)), math.radians(a.get("el", 19, float))   # direction TO the sun
+rot = math.pi - 2 * math.pi * (info["sun_u"] - 0.5) + SUN_AZ    # turns the HDRI so its sun sits where the lamp is
 w = sc.world
 w.use_nodes = True
 nt = w.node_tree
@@ -237,27 +284,35 @@ tc, mp, env = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMappin
 env.image = bpy.data.images.load(os.path.join(ASSETS, "hdris", "citrus_orchard_road_puresky.hdr"), check_existing=True)
 mp.inputs["Rotation"].default_value = (0, 0, rot)
 nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"]); nt.links.new(mp.outputs[0], env.inputs["Vector"])
+warm = nt.nodes.new("ShaderNodeMix"); warm.data_type = "RGBA"; warm.blend_type = "MULTIPLY"
+warm.inputs[0].default_value = 1.0; warm.inputs[7].default_value = kit.rgb("#FFD2A6")      # an evening sky for the eye
+nt.links.new(env.outputs["Color"], warm.inputs[6])
 bgn, bg2, lp, mxs, out = (nt.nodes.new("ShaderNodeBackground"), nt.nodes.new("ShaderNodeBackground"), nt.nodes.new("ShaderNodeLightPath"),
                           nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeOutputWorld"))
-bgn.inputs["Strength"].default_value = 1.0
-bg2.inputs["Strength"].default_value = 0.6
-nt.links.new(env.outputs["Color"], bgn.inputs["Color"]); nt.links.new(env.outputs["Color"], bg2.inputs["Color"])
-nt.links.new(lp.outputs["Is Camera Ray"], mxs.inputs[0]); nt.links.new(bgn.outputs[0], mxs.inputs[1]); nt.links.new(bg2.outputs[0], mxs.inputs[2])
+bgn.inputs["Strength"].default_value = 1.15
+bg2.inputs["Strength"].default_value = 0.75
+nt.links.new(warm.outputs[2], bgn.inputs["Color"]); nt.links.new(env.outputs["Color"], bg2.inputs["Color"])
+nt.links.new(lp.outputs["Is Camera Ray"], mxs.inputs[0]); nt.links.new(bg2.outputs[0], mxs.inputs[1]); nt.links.new(bgn.outputs[0], mxs.inputs[2])
 nt.links.new(mxs.outputs[0], out.inputs["Surface"])
 for attr, val in (("sun_threshold", 1e5), ("use_sun_shadow", False)):
     try:
         setattr(w, attr, val)
     except Exception:
         pass
-# a warm key from the same direction as the HDRI sun, a little higher so it reaches over the low hills into the alley
 sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
 sc.collection.objects.link(sun)
-sun.data.energy, sun.data.color, sun.data.angle = 4.2, kit.rgb("#FFC88A")[:3], math.radians(1.5)
-SUN_AZ, SUN_EL = math.radians(a.get("az", 0.5, float)), math.radians(a.get("el", 10, float))   # direction TO the sun
+sun.data.energy, sun.data.color, sun.data.angle = 4.6, kit.rgb("#FFC184")[:3], math.radians(3.0)
 sun.rotation_euler = Vector((math.cos(SUN_EL) * math.cos(SUN_AZ), math.cos(SUN_EL) * math.sin(SUN_AZ), math.sin(SUN_EL))).to_track_quat("Z", "Y").to_euler()
+for attr, val in (("shadow_maximum_resolution", 0.0008), ("use_shadow_jitter", True), ("shadow_jitter_overblur", 10.0),
+                  ("shadow_filter_radius", 2.0)):
+    try:
+        setattr(sun.data, attr, val)
+    except Exception:
+        pass
 ee = sc.eevee
 for attr, val in (("use_raytracing", True), ("ray_tracing_method", "SCREEN"), ("use_shadows", True), ("use_fast_gi", True),
-                  ("fast_gi_method", "GLOBAL_ILLUMINATION"), ("fast_gi_distance", 3.0)):
+                  ("fast_gi_method", "GLOBAL_ILLUMINATION"), ("fast_gi_distance", 3.0), ("shadow_resolution_scale", 1.0),
+                  ("shadow_ray_count", 2), ("shadow_step_count", 8), ("use_shadow_jitter_viewport", True)):
     try:
         setattr(ee, attr, val)
     except Exception:
@@ -266,13 +321,15 @@ for attr, val in (("use_raytracing", True), ("ray_tracing_method", "SCREEN"), ("
 # ================================================================ timing (seconds)
 T_STOP = T("stop", 4.0)          # he reaches the scholar
 T_ASK0, T_ASK1 = T("ask0", 4.3), T("ask1", 6.6)
-T_ANS0, T_ANS1 = T("ans0", 6.9), T("ans1", 11.4)
-T_TURN = T("turn", 11.5)
+T_ANS0, T_ANS1 = T("ans0", 6.9), T("ans1", 11.2)
+T_TURN = T("turn", 11.55)        # a short beat after the answer, then he turns
 T_END = TOTAL / FPS
 
 # ================================================================ the men (12-view cards)
-MAN_STOP = (0.0, 0.45)
-SCH_POS = (0.0, 1.95)
+MAN_STOP = (0.12, 0.45)
+SCH_POS = (-0.05, 1.95)
+MAN_YAW = math.degrees(math.atan2(SCH_POS[1] - MAN_STOP[1], SCH_POS[0] - MAN_STOP[0]))
+SCH_YAW = -90.0
 
 
 import sys  # noqa: E402
@@ -281,90 +338,136 @@ import sheetman  # noqa: E402
 
 
 # ================================================================ the man's path
-STEP_HZ = 1.85
+STEP_HZ = 1.8
+V_WALK, DECEL = 1.25, 0.9        # steady pace, easing to a stop over the last 0.9 s
+V_EXIT = 1.45
+WALK_LEN = V_WALK * (T_STOP - DECEL) + V_WALK * DECEL / 2
+START_Y = MAN_STOP[1] - WALK_LEN
+
+
+def approach(t):
+    """(distance walked, speed 0..1, step phase) on the approach; t may be < 0 (he was already walking)"""
+    if t <= T_STOP - DECEL:
+        return V_WALK * t, 1.0, t * STEP_HZ * 2 * math.pi
+    if t >= T_STOP:
+        return WALK_LEN, 0.0, (T_STOP - DECEL / 2) * STEP_HZ * 2 * math.pi
+    d = t - (T_STOP - DECEL)
+    k = 1 - d / DECEL
+    dist = V_WALK * (T_STOP - DECEL) + V_WALK * (d - d * d / (2 * DECEL))
+    ph = ((T_STOP - DECEL) + d - d * d / (2 * DECEL)) * STEP_HZ * 2 * math.pi
+    return dist, k, ph
+
+
+def exit_walk(tt):
+    """distance walked after the turn, speed 0..1, step phase"""
+    w0 = 0.4
+    if tt <= w0:
+        return 0.0, 0.0, 0.0
+    w = tt - w0
+    ramp = 0.6
+    if w < ramp:
+        dist = V_EXIT * w * w / (2 * ramp)
+        k = w / ramp
+    else:
+        dist = V_EXIT * (ramp / 2 + (w - ramp))
+        k = 1.0
+    return dist, k, dist / V_EXIT * STEP_HZ * 2 * math.pi * 1.05
 
 
 def man_state(fr):
-    """(pos, yaw, bob, roll) of the man in red at a frame"""
+    """(pos, yaw, bob, roll, sway) of the man in red at a frame"""
     t = (fr - 1) / FPS
-    if t <= T_STOP:                                     # walking up the lane, easing to a stop
-        u = t / T_STOP
-        e = u * (2 - u) * 0.65 + u * 0.35               # mostly steady pace, slowing at the end
-        e = min(1.0, e)
-        y = -5.6 + (MAN_STOP[1] + 5.6) * e
-        speed = max(0.0, 1 - smooth((t - (T_STOP - 0.6)) / 0.6))
-        ph = t * STEP_HZ * math.pi * 2
-        return (MAN_STOP[0], y), 90.0, 0.028 * abs(math.sin(ph / 2)) * speed, 1.3 * math.sin(ph / 2) * speed
-    if t < T_TURN:                                      # standing before the scholar: a little breath and weight shift
-        return MAN_STOP, 90.0, 0.004 * math.sin(t * 2.2), 0.3 * math.sin(t * 0.9)
-    tt = t - T_TURN                                     # turns right (to +X) and walks into the alley's light
-    yaw = 90.0 - 90.0 * smooth(tt / 0.55)
-    walk = max(0.0, tt - 0.35)
-    ramp = smooth(walk / 0.5)
-    dist = 1.3 * max(0.0, walk - 0.25) * ramp if walk > 0 else 0.0
-    dist = 1.3 * (walk - 0.25 + 0.25 * (1 - ramp)) if walk > 0.5 else 1.3 * 0.5 * walk * ramp
-    x = MAN_STOP[0] + 0.25 * smooth(tt / 0.6) + max(0.0, dist)
-    y = MAN_STOP[1] + (0.2 - MAN_STOP[1]) * smooth(tt / 0.8)
-    ph = walk * STEP_HZ * math.pi * 2
-    return (x, y), yaw, 0.028 * abs(math.sin(ph / 2)) * ramp, 1.3 * math.sin(ph / 2) * ramp
+    if t <= T_STOP:
+        dist, k, ph = approach(t)
+        x = MAN_STOP[0] * smooth(dist / WALK_LEN)
+        return ((x, START_Y + dist), MAN_YAW, 0.03 * abs(math.sin(ph / 2)) * k, 1.4 * math.sin(ph / 2) * k,
+                0.045 * math.sin(ph / 2) * k)
+    if t < T_TURN:                                      # standing before the scholar: breath, weight shift; he moves as he asks
+        ask = smooth((t - T_ASK0) / 0.3) * (1 - smooth((t - T_ASK1) / 0.4))
+        bob = 0.004 * math.sin(t * 2.2) + ask * 0.008 * abs(math.sin(t * 6.3))
+        roll = 0.3 * math.sin(t * 0.9) + ask * 1.6 * math.sin(t * 2.6)
+        return MAN_STOP, MAN_YAW, bob, roll, 0.004 * math.sin(t * 0.9)
+    tt = t - T_TURN                                     # turns right (to +X) and walks off down the alley
+    yaw = MAN_YAW - MAN_YAW * smoother(tt / 0.75)
+    dist, k, ph = exit_walk(tt)
+    x = MAN_STOP[0] + 0.15 * smooth(tt / 0.7) + dist
+    y = MAN_STOP[1] + (0.2 - MAN_STOP[1]) * smooth(tt / 1.1)
+    turn_step = 0.012 * math.sin(min(1.0, tt / 0.75) * math.pi) # a small step-around as he turns
+    return (x, y), yaw, 0.03 * abs(math.sin(ph / 2)) * k + turn_step, 1.4 * math.sin(ph / 2) * k, 0.045 * math.sin(ph / 2) * k
 
 
-# ================================================================ the cameraman (POV): positions, aim, lens, focus
-def hand(t, amp=1.0):
-    """handheld drift: slow layered sines (deterministic), metres"""
-    return (amp * (0.010 * math.sin(t * 1.3) + 0.006 * math.sin(t * 2.9 + 1.1) + 0.003 * math.sin(t * 6.1 + 0.4)),
-            amp * (0.006 * math.sin(t * 1.1 + 2.0) + 0.004 * math.sin(t * 3.3)),
-            amp * (0.008 * math.sin(t * 1.7 + 0.7) + 0.004 * math.sin(t * 4.3 + 2.2)))
+# ================================================================ the cameraman (POV): one continuous move
+def hand(t):
+    """handheld drift: slow layered sines (deterministic), metres, ~1 cm at strength 1"""
+    return Vector((0.010 * math.sin(t * 1.3) + 0.006 * math.sin(t * 2.9 + 1.1) + 0.003 * math.sin(t * 6.1 + 0.4),
+                   0.006 * math.sin(t * 1.1 + 2.0) + 0.004 * math.sin(t * 3.3),
+                   0.008 * math.sin(t * 1.7 + 0.7) + 0.004 * math.sin(t * 4.3 + 2.2)))
+
+
+def man_xy(t):
+    return man_state(int(round(t * FPS)) + 1)[0] if t >= 0 else (MAN_STOP[0] * 0, START_Y + V_WALK * t)
+
+
+LAG = 0.3                                    # the cameraman follows a moment behind him
+P_OTS = Vector((-0.4, -0.5, 1.70))           # over his left shoulder
+P_IN = Vector((-0.4, -0.18, 1.67))           # pushed in on the answer (still ~0.9 m behind him)
+A_OTS = Vector((-0.02, 1.95, 1.47))
+A_IN = Vector((-0.04, 1.95, 1.53))
+P_BACK = Vector((-0.8, -0.95, 1.66))         # he turns toward me: I give him room
+P_MOUTH = Vector((0.45, -0.05, 1.63))        # then I follow to the alley mouth and stop
+
+
+def follow_rig(t):
+    mx, my = man_xy(t - LAG)
+    _, _, phc = approach(t - 0.15)
+    kc = 1.0 if t < T_STOP + 0.2 else max(0.0, 1 - (t - T_STOP - 0.2) / 0.6)
+    pos = Vector((mx - 0.4 + 0.012 * math.sin(phc / 2) * kc, my - 1.45, 1.66 + 0.018 * math.sin(phc) * kc))
+    aim = Vector((mx + 0.05, my + 3.5, 1.42))
+    return pos, aim
+
+
+def head(t, z=1.5):
+    x, y = man_xy(t)
+    return Vector((x, y, z))
 
 
 def cam_state(fr):
     """(camera pos, aim point, lens, focus distance) at a frame"""
     t = (fr - 1) / FPS
-    mp, _, _, _ = man_state(fr)
-    head = (mp[0], mp[1], 1.5)
-    sch = (SCH_POS[0], SCH_POS[1], 1.5)
-    if t <= T_STOP:                                     # 1. walking right behind him (camera walks too)
-        ph = t * STEP_HZ * math.pi * 2
-        stepz = 0.016 * math.sin(ph)                    # the cameraman's own footsteps
-        side = 0.010 * math.sin(ph / 2)
-        pos = (mp[0] + 0.28 + side, mp[1] - 1.35, 1.63 + stepz)
-        aim = (mp[0] + 0.05, mp[1] + 3.5, 1.38)
-        lens, focus = 24.0, 1.4
-        hz = hand(t, 1.0)
-    elif t <= T_ANS0:                                   # 2. he stops; I step left for an over-the-shoulder, focus pulls to the scholar
-        u = smoother((t - T_STOP) / 1.2)
-        p_follow = (MAN_STOP[0] + 0.28, MAN_STOP[1] - 1.35, 1.63)
-        p_ots = (-0.55, MAN_STOP[1] - 0.95, 1.6)
-        pos = lerp(p_follow, p_ots, u)
-        a_follow = (MAN_STOP[0] + 0.05, MAN_STOP[1] + 3.5, 1.38)
-        aim = lerp(a_follow, sch, u)
-        lens = 24.0 + 8.0 * u
-        fu = smoother((t - (T_ASK0 + 0.5)) / 0.7)      # rack focus: his shoulder -> the scholar's face
-        focus = 1.0 + (math.dist(p_ots, sch) - 1.0) * fu
-        hz = hand(t, 0.8)
-    elif t <= T_TURN:                                   # 3. the answer: a slow push past his shoulder onto the scholar
-        u = smoother((t - T_ANS0) / (T_ANS1 - T_ANS0))
-        p_ots = (-0.55, MAN_STOP[1] - 0.95, 1.6)
-        p_in = (-0.42, MAN_STOP[1] - 0.15, 1.5)
-        pos = lerp(p_ots, p_in, u)
-        aim = lerp(sch, (sch[0], sch[1], 1.55), u)
-        lens = 32.0 + 10.0 * u
-        focus = math.dist(pos, sch)
-        hz = hand(t, 0.6)
-    else:                                               # 4. he turns away into the alley: whip pan after him, then I stop
-        tt = t - T_TURN
-        p_in = (-0.42, MAN_STOP[1] - 0.15, 1.5)
-        step = smoother((tt - 1.1) / 1.0)               # I take one step after him... and stop
-        pos = (p_in[0] + 0.45 * step, p_in[1] + 0.05 * step, 1.5 + 0.06 * step)
-        wp = smoother((tt - 0.35) / 0.45)               # the whip pan
-        aim_man = (mp[0] + 0.6, mp[1], 1.35 - 0.1 * smooth((tt - 1.0) / 2.0))
-        aim = lerp((sch[0], sch[1], 1.55), aim_man, wp)
-        lens = 42.0 - 14.0 * wp
-        focus = math.dist(pos, (mp[0], mp[1], 1.2)) if wp > 0.5 else math.dist(pos, sch)
-        hz = hand(t, 1.0 + 1.2 * math.exp(-max(0.0, tt - 0.8) * 3.0) * (tt > 0.6))   # the pan settles with a shake
-    pos = (pos[0] + hz[0], pos[1] + hz[1], pos[2] + hz[2])
-    aim = (aim[0] + hz[0] * 0.6, aim[1], aim[2] + hz[2] * 0.6)
-    return pos, aim, lens, focus
+    sch = Vector((SCH_POS[0], SCH_POS[1], 1.52))
+    # ---- position and aim: follow -> over the shoulder -> push-in -> give room, pan with him, follow to the alley mouth
+    fpos, faim = follow_rig(min(t, T_STOP + 1.5))
+    u1 = smoother((t - (T_STOP - 0.5)) / 1.9)
+    pos, aim = fpos.lerp(P_OTS, u1), faim.lerp(A_OTS, u1)
+    u2 = smoother((t - T_ANS0) / (T_ANS1 - T_ANS0))
+    pos, aim = pos.lerp(P_IN, u2), aim.lerp(A_IN, u2)
+    lens = 24.0 + 4.0 * u1 + 6.0 * u2
+    tt = t - T_TURN
+    if tt > 0:
+        back = smoother(tt / 0.9)
+        fwd = smoother((tt - 1.0) / 1.7)
+        pos = P_IN.lerp(P_BACK, back).lerp(P_MOUTH, fwd)
+        stepping = math.sin(min(1.0, max(0.0, (tt - 1.0) / 1.7)) * math.pi)
+        pos.z += 0.016 * math.sin((tt - 1.0) * 1.7 * 2 * math.pi) * stepping
+        mx, my = man_xy(t - 0.1)
+        tgt = Vector((mx + 0.9 * smooth((tt - 0.6) / 0.8), my, 1.42 - 0.12 * smooth((tt - 1.5) / 1.5)))
+        pan = smoother((tt - 0.15) / 0.75)
+        aim = A_IN.lerp(tgt, pan)
+        lens = 34.0 - 7.0 * smoother((tt - 0.1) / 0.9) + 2.0 * smooth((tt - 2.4) / 1.0)
+    # ---- handheld: strength blends between the phases (walking > standing still > the held push)
+    s = 1.9 - 0.9 * smooth((t - T_STOP + 0.3) / 1.2) - 0.3 * smooth((t - T_ANS0) / 1.5)
+    if tt > 0:
+        s += 0.9 * smooth(tt / 0.5) * (1 - 0.5 * smooth((tt - 2.6) / 0.8))
+    hz = hand(t) * s
+    pos = pos + hz
+    aim = aim + Vector((hz.x * 0.6, 0, hz.z * 0.6))
+    # ---- focus measured along the lens axis: the man, racked to the scholar as he asks, back to the man as he leaves
+    axis = (aim - pos).normalized()
+    f_man = max(0.5, (head(t, 1.55) - pos).dot(axis))
+    f_sch = max(0.5, (sch - pos).dot(axis))
+    w = smoother((t - (T_ASK0 + 0.4)) / 0.8) * (1 - smoother((tt - 0.45) / 0.3)) if tt > 0 else smoother((t - (T_ASK0 + 0.4)) / 0.8)
+    focus = f_man + (f_sch - f_man) * w
+    return tuple(pos), tuple(aim), lens, focus
 
 
 CAM = kit.camera(loc=(0, -6, 1.6), look_at=(0, 0, 1.4), lens=24)
@@ -372,24 +475,23 @@ AIM = kit.aim(CAM)
 CAM.data.sensor_fit = "VERTICAL"
 CAM.data.sensor_height = 24.0
 dof = kit.depth_of_field(CAM, focus=1.4, fstop=2.8)
-CAMPOS = {}
 FR0, FR1 = max(1, START - 1), min(TOTAL, START + N)
-for fr in range(FR0, FR1 + 1):
-    pos, aim, lens, focus = cam_state(fr)
-    CAMPOS[fr] = pos
-    CAM.location, AIM.location = pos, aim
-    CAM.data.lens, dof.focus_distance = lens, focus
-    CAM.keyframe_insert("location", frame=L(fr)); AIM.keyframe_insert("location", frame=L(fr))
-    CAM.data.keyframe_insert("lens", frame=L(fr)); CAM.data.keyframe_insert("dof.focus_distance", frame=L(fr))
-
 MAN = sheetman.SheetMan("Man", os.path.join(SHOTS, "characters", "cut12hd", "s1"), 1.78, CAM, L=L, sun=sun)
 SCH = sheetman.SheetMan("Scholar", os.path.join(SHOTS, "characters", "cut12hd", "s3"), 1.74, CAM, L=L, sun=sun)
-for fr in range(FR0, FR1 + 1):
-    p, yw, bb, rl = man_state(fr)
-    MAN.key(fr, p, yw, CAMPOS[fr], bb, rl)
+for fr in range(1, FR1 + 1):                 # from frame 1 always, so the view switching agrees between chunks
+    pos, aim, lens, focus = cam_state(fr)
+    wr = fr >= FR0
+    if wr:
+        CAM.location, AIM.location = pos, aim
+        CAM.data.lens, dof.focus_distance = lens, focus
+        CAM.keyframe_insert("location", frame=L(fr)); AIM.keyframe_insert("location", frame=L(fr))
+        CAM.data.keyframe_insert("lens", frame=L(fr)); CAM.data.keyframe_insert("dof.focus_distance", frame=L(fr))
+    p, yw, bb, rl, sw = man_state(fr)
+    MAN.key(fr, p, yw, pos, bb, rl, write=wr, sway=sw)
     t = (fr - 1) / FPS
-    talk = 0.006 * math.sin(t * 9.0) if T_ANS0 <= t <= T_ANS1 else 0.0       # small movement while he speaks
-    SCH.key(fr, SCH_POS, -90.0, CAMPOS[fr], 0.004 * math.sin(t * 1.9) + abs(talk), 0.4 * math.sin(t * 0.8))
+    talk = smooth((t - T_ANS0) / 0.3) * (1 - smooth((t - T_ANS1) / 0.3))     # small movement while he speaks
+    SCH.key(fr, SCH_POS, SCH_YAW, pos, 0.004 * math.sin(t * 1.9) + talk * 0.005 * abs(math.sin(t * 7.0)),
+            0.4 * math.sin(t * 0.8) + talk * 0.9 * math.sin(t * 2.1), write=wr)
 
 sheetman.sheet_lighting(sun)
-sb.finish(bloom=0.12, vignette=0.28, grain=0.02, haze=0.25, haze_color="#F2D2A6", haze_start=6.0, haze_depth=60.0, paint=0)
+sb.finish(bloom=0.16, vignette=0.3, grain=0.02, haze=0.3, haze_color="#F4CFA0", haze_start=7.0, haze_depth=55.0, paint=0)
