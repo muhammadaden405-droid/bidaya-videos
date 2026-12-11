@@ -13,7 +13,7 @@ concurrency:
 env:
   SHOT: s6-pov
   TOTAL: "450"
-  CHUNKS: "10"
+  CHUNKS: "18"
   ASSETS: clay_plaster,yellow_plaster,red_plaster_weathered,rustic_stone_wall_02,weathered_planks,weathered_brown_planks,stony_dirt_path,sandy_gravel_02,large_sandstone_blocks,dry_ground_rocks,citrus_orchard_road_puresky,wooden_barrels_01,wicker_basket_01,ceramic_vase_01,ceramic_vase_03,wooden_crate_01,wooden_crate_02,planter_pot_clay,wooden_bucket_01,brass_pot_01,wooden_lantern_01,antique_ceramic_vase_01,wicker_basket_02,wooden_stool_01,wild_rooibos_bush,searsia_lucida
   BL_DIR: blender-5.3.0-linux-x64
 jobs:
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

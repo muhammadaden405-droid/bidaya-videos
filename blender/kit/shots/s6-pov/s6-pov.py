@@ -380,8 +380,7 @@ def man_state(fr):
     if t <= T_STOP:
         dist, k, ph = approach(t)
         x = MAN_STOP[0] * smooth(dist / WALK_LEN)
-        return ((x, START_Y + dist), MAN_YAW, 0.03 * abs(math.sin(ph / 2)) * k, 1.4 * math.sin(ph / 2) * k,
-                0.045 * math.sin(ph / 2) * k)
+        return (x, START_Y + dist), MAN_YAW, 0.0, 0.0, 0.0
     if t < T_TURN:                                      # standing before the scholar: breath, weight shift; he moves as he asks
         ask = smooth((t - T_ASK0) / 0.3) * (1 - smooth((t - T_ASK1) / 0.4))
         bob = 0.004 * math.sin(t * 2.2) + ask * 0.008 * abs(math.sin(t * 6.3))
@@ -392,8 +391,7 @@ def man_state(fr):
     dist, k, ph = exit_walk(tt)
     x = MAN_STOP[0] + 0.15 * smooth(tt / 0.7) + dist
     y = MAN_STOP[1] + (0.2 - MAN_STOP[1]) * smooth(tt / 1.1)
-    turn_step = 0.012 * math.sin(min(1.0, tt / 0.75) * math.pi) # a small step-around as he turns
-    return (x, y), yaw, 0.03 * abs(math.sin(ph / 2)) * k + turn_step, 1.4 * math.sin(ph / 2) * k, 0.045 * math.sin(ph / 2) * k
+    return (x, y), yaw, 0.0, 0.0, 0.0
 
 
 # ================================================================ the cameraman (POV): one continuous move
@@ -476,18 +474,40 @@ CAM.data.sensor_fit = "VERTICAL"
 CAM.data.sensor_height = 24.0
 dof = kit.depth_of_field(CAM, focus=1.4, fstop=2.8)
 FR0, FR1 = max(1, START - 1), min(TOTAL, START + N)
-MAN = sheetman.SheetMan("Man", os.path.join(SHOTS, "characters", "cut12hd", "s1"), 1.78, CAM, L=L, sun=sun)
+WALK_DIR = a.get("walk", os.path.join(SHOTS, "characters", "cut12hd", "s1walk6"))      # the drawn walk cycle, seen from behind
+MAN = sheetman.SheetMan("Man", os.path.join(SHOTS, "characters", "cut12hd", "s1"), 1.78, CAM, L=L, sun=sun, feet=True,
+                        hold_fade=3, walk_dir=WALK_DIR)
+MANS = [man_state(fr) for fr in range(1, TOTAL + 1)]
+WALKER = sheetman.Walker(FPS, lat=0.1)
+STEPS = WALKER.run([(m[0], m[1]) for m in MANS])     # footsteps: planted feet that step (timing for the drawn walk)
+WT = sheetman.walk_track(WALKER.events, TOTAL)
+CAMS = [cam_state(fr) for fr in range(1, TOTAL + 1)]
+_back = []
+for i, m in enumerate(MANS):                          # the drawn walk only where we see his back (within ~40 deg)
+    u = sheetman._view_u(12, m[0], m[1], CAMS[i][0])
+    _back.append(1.0 if abs(((u - 6 + 6) % 12) - 6) < 1.35 else 0.0)
+BACK = [sum(_back[max(0, i - 2):i + 3]) / float(len(_back[max(0, i - 2):i + 3])) for i in range(TOTAL)]
+_wj = json.load(open(os.path.join(WALK_DIR, "walk.json")))
+_ph = [(k, fm["phase"]) for k, fm in enumerate(_wj["frames"]) if fm["phase"] >= 0]
+
+
+def walk_frame(phase):
+    return min(_ph, key=lambda kp: min(abs(kp[1] - phase), 1 - abs(kp[1] - phase)))[0]
 SCH = sheetman.SheetMan("Scholar", os.path.join(SHOTS, "characters", "cut12hd", "s3"), 1.74, CAM, L=L, sun=sun)
 for fr in range(1, FR1 + 1):                 # from frame 1 always, so the view switching agrees between chunks
-    pos, aim, lens, focus = cam_state(fr)
+    pos, aim, lens, focus = CAMS[fr - 1]
     wr = fr >= FR0
     if wr:
         CAM.location, AIM.location = pos, aim
         CAM.data.lens, dof.focus_distance = lens, focus
         CAM.keyframe_insert("location", frame=L(fr)); AIM.keyframe_insert("location", frame=L(fr))
         CAM.data.keyframe_insert("lens", frame=L(fr)); CAM.data.keyframe_insert("dof.focus_distance", frame=L(fr))
-    p, yw, bb, rl, sw = man_state(fr)
-    MAN.key(fr, p, yw, pos, bb, rl, write=wr, sway=sw)
+    p, yw, bb, rl, sw = MANS[fr - 1]
+    st = STEPS[fr - 1]
+    cs = -math.cos(math.radians(sheetman._view_u(12, p, yw, pos) * 30.0))   # his left/right -> screen left/right
+    ww = WT[fr - 1][0] * BACK[fr - 1]
+    MAN.key(fr, p, yw, pos, bb + st["bob"] * (1 - ww), rl + cs * st["roll"] * (1 - ww), write=wr,
+            sway=(sw + cs * st["sway"]) * (1 - ww), feet=st["feet"], walk=(ww, walk_frame(WT[fr - 1][1])))
     t = (fr - 1) / FPS
     talk = smooth((t - T_ANS0) / 0.3) * (1 - smooth((t - T_ANS1) / 0.3))     # small movement while he speaks
     SCH.key(fr, SCH_POS, SCH_YAW, pos, 0.004 * math.sin(t * 1.9) + talk * 0.005 * abs(math.sin(t * 7.0)),

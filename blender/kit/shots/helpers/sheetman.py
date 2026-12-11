@@ -92,7 +92,7 @@ def _view_weights(nv, blend, pos, yaw_deg, eye):
 class _ViewMix:
     """node group-ish helper: N image textures mixed by N value nodes. outputs colour, coverage alpha, (normal colour)"""
 
-    def __init__(self, nt, d, nv, with_normals, solid_cover=True, uv=None):
+    def __init__(self, nt, d, nv, with_normals, solid_cover=True, uv=None, prefix="v"):
         Nn, Lk = nt.nodes, nt.links.new
         self.w = []
         col = wa = cov = nrm = None
@@ -105,7 +105,7 @@ class _ViewMix:
             n = Nn.new("ShaderNodeVectorMath"); n.operation = "SCALE"; Lk(v, n.inputs[0]); Lk(s, n.inputs["Scale"]); return n.outputs[0]
         for i in range(nv):
             t = Nn.new("ShaderNodeTexImage")
-            t.image = bpy.data.images.load(os.path.join(d, f"v{i}.png"), check_existing=True)
+            t.image = bpy.data.images.load(os.path.join(d, f"{prefix}{i}.png"), check_existing=True)
             t.interpolation, t.extension = "Linear", "CLIP"
             if uv is not None:
                 Lk(uv, t.inputs["Vector"])
@@ -153,7 +153,7 @@ class _ViewMix:
             wv.outputs[0].keyframe_insert("default_value", frame=frame)
 
 
-def _sway_uv(nt, sway_node, top=0.42):
+def _sway_uv(nt, sway_node, top=0.42, widen=1.0):
     """UV warp: the robe's lower part swings sideways by sway * ((top - v)/top)^2 (feet and hem move, chest stays)"""
     Nn, Lk = nt.nodes, nt.links.new
     tc = Nn.new("ShaderNodeTexCoord")
@@ -163,14 +163,64 @@ def _sway_uv(nt, sway_node, top=0.42):
     c = Nn.new("ShaderNodeMath"); c.operation = "POWER"; Lk(b.outputs[0], c.inputs[0]); c.inputs[1].default_value = 2.0
     d = Nn.new("ShaderNodeMath"); d.operation = "MULTIPLY"; Lk(c.outputs[0], d.inputs[0]); Lk(sway_node.outputs[0], d.inputs[1])
     e = Nn.new("ShaderNodeMath"); e.operation = "SUBTRACT"; Lk(sp.outputs[0], e.inputs[0]); Lk(d.outputs[0], e.inputs[1])
-    cb = Nn.new("ShaderNodeCombineXYZ"); Lk(e.outputs[0], cb.inputs[0]); Lk(sp.outputs[1], cb.inputs[1])
+    ux = e.outputs[0]
+    if abs(widen - 1.0) > 1e-6:                    # the card is wider than the sheet view (room for walk frames)
+        w1 = Nn.new("ShaderNodeMath"); w1.operation = "MULTIPLY_ADD"; Lk(ux, w1.inputs[0])
+        w1.inputs[1].default_value = widen; w1.inputs[2].default_value = 0.5 - 0.5 * widen
+        ux = w1.outputs[0]
+    cb = Nn.new("ShaderNodeCombineXYZ"); Lk(ux, cb.inputs[0]); Lk(sp.outputs[1], cb.inputs[1])
     return cb.outputs[0]
+
+
+class _WalkLayer:
+    """a drawn walk cycle as two image sequences (colour+alpha, normals) on the card's own UVs, faded in by self.w"""
+
+    def __init__(self, nt, seq_dir, with_normals):
+        Nn, Lk = nt.nodes, nt.links.new
+        tc = Nn.new("ShaderNodeTexCoord")
+        self.texs = []
+
+        def seq(first):
+            t = Nn.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(os.path.join(seq_dir, first), check_existing=True)
+            t.image.source = "SEQUENCE"
+            t.image_user.frame_duration = 100000          # no clamping: the shown file is (frame + offset)
+            t.image_user.frame_start = 1
+            t.image_user.use_auto_refresh = True
+            t.interpolation, t.extension = "Linear", "CLIP"
+            Lk(tc.outputs["UV"], t.inputs["Vector"])
+            self.texs.append(t)
+            return t
+        c = seq("c0001.png")
+        self.color, self.alpha = c.outputs["Color"], c.outputs["Alpha"]
+        self.normal = None
+        if with_normals:
+            n = seq("n0001.png")
+            n.image.colorspace_settings.name = "Non-Color"
+            self.normal = n.outputs["Color"]
+        self.w = Nn.new("ShaderNodeValue"); self.w.outputs[0].default_value = 0.0
+
+    def mix(self, nt, a, b, kind):
+        n = nt.nodes.new("ShaderNodeMix"); n.data_type = "RGBA" if kind == "rgb" else "FLOAT"
+        nt.links.new(self.w.outputs[0], n.inputs[0])
+        if kind == "rgb":
+            nt.links.new(a, n.inputs[6]); nt.links.new(b, n.inputs[7]); return n.outputs[2]
+        nt.links.new(a, n.inputs[2]); nt.links.new(b, n.inputs[3]); return n.outputs[0]
+
+    def set(self, w, idx, frame):
+        self.w.outputs[0].default_value = w
+        self.w.outputs[0].keyframe_insert("default_value", frame=frame)
+        for t in self.texs:
+            t.image_user.frame_offset = int(idx) + 1 - int(frame)
+            t.image_user.keyframe_insert("frame_offset", frame=frame)
 
 
 class SheetMan:
     def __init__(self, name, cut_dir, height, cam, L=lambda f: f, lit=True, sun=None, blend=0.08,
-                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55, hold=True, hold_fade=6):
+                 emit=0.2, rough=0.72, glow=0.9, shadow_strength=1.0, contact=0.55, hold=True, hold_fade=6, feet=False, walk_dir=None):
         info = json.load(open(os.path.join(cut_dir, "views.json")))
+        self.feet_info = json.load(open(os.path.join(cut_dir, "feet.json"))) if feet and os.path.exists(os.path.join(cut_dir, "feet.json")) else None
+        body = "b" if self.feet_info else "v"
         self.nv, self.blend, self.name, self.L, self.cam = info.get("nviews", 8), blend, name, L, cam
         self.lit = lit and os.path.exists(os.path.join(cut_dir, "n0.png"))
         self.sun = sun
@@ -178,7 +228,9 @@ class SheetMan:
         hp = info["height"]
         pad = 4 * hp / 545 if hp > 1000 else 4                    # the cutter's 4 px pad, scaled with the upgrade
         hgt = height * hp / (hp - 2 * pad)
-        wid = hgt * info["width"] / hp
+        self.walk_info = json.load(open(os.path.join(walk_dir, "walk.json"))) if walk_dir else None
+        widen = self.walk_info["widen"] if self.walk_info else 1.0
+        wid = hgt * info["width"] / hp * widen
         z0 = -hgt * pad / hp
         self.root = kit.empty((0, 0, 0), name)
         self.bob = kit.empty((0, 0, 0), name + "Bob")
@@ -200,27 +252,34 @@ class SheetMan:
         Nn, Lk = nt.nodes, nt.links.new
         self.sways = []
         sw = Nn.new("ShaderNodeValue"); sw.outputs[0].default_value = 0.0; self.sways.append(sw)
-        self.mix = _ViewMix(nt, cut_dir, self.nv, self.lit, uv=_sway_uv(nt, sw))
+        self.mix = _ViewMix(nt, cut_dir, self.nv, self.lit, uv=_sway_uv(nt, sw, widen=widen), prefix=body)
+        self.walk = _WalkLayer(nt, os.path.join(walk_dir, "seq"), self.lit) if walk_dir else None
+        m_col, m_alpha, m_nrm = self.mix.color, self.mix.alpha, self.mix.normal
+        if self.walk:
+            m_col = self.walk.mix(nt, m_col, self.walk.color, "rgb")
+            m_alpha = self.walk.mix(nt, m_alpha, self.walk.alpha, "f")
+            if self.lit:
+                m_nrm = self.walk.mix(nt, m_nrm, self.walk.normal, "rgb")
         tr, mxs, out = Nn.new("ShaderNodeBsdfTransparent"), Nn.new("ShaderNodeMixShader"), Nn.new("ShaderNodeOutputMaterial")
         if self.lit:
             bs = Nn.new("ShaderNodeBsdfPrincipled")
-            Lk(self.mix.color, bs.inputs["Base Color"])
+            Lk(m_col, bs.inputs["Base Color"])
             bs.inputs["Roughness"].default_value = rough
             if "Specular IOR Level" in bs.inputs:
                 bs.inputs["Specular IOR Level"].default_value = 0.25
             nm = Nn.new("ShaderNodeNormalMap"); nm.uv_map = "UV"; nm.inputs["Strength"].default_value = 1.0
-            Lk(self.mix.normal, nm.inputs["Color"]); Lk(nm.outputs[0], bs.inputs["Normal"])
+            Lk(m_nrm, nm.inputs["Color"]); Lk(nm.outputs[0], bs.inputs["Normal"])
             em = Nn.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = emit
-            Lk(self.mix.color, em.inputs["Color"])
+            Lk(m_col, em.inputs["Color"])
             ad = Nn.new("ShaderNodeAddShader"); Lk(bs.outputs[0], ad.inputs[0]); Lk(em.outputs[0], ad.inputs[1])
             surf = ad.outputs[0]
             self.glow = em.inputs["Strength"]
         else:
             em = Nn.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = glow
-            Lk(self.mix.color, em.inputs["Color"])
+            Lk(m_col, em.inputs["Color"])
             surf = em.outputs[0]
             self.glow = em.inputs["Strength"]
-        Lk(self.mix.alpha, mxs.inputs[0]); Lk(tr.outputs[0], mxs.inputs[1]); Lk(surf, mxs.inputs[2])
+        Lk(m_alpha, mxs.inputs[0]); Lk(tr.outputs[0], mxs.inputs[1]); Lk(surf, mxs.inputs[2])
         Lk(mxs.outputs[0], out.inputs["Surface"])
         kit._blended(m)
         self.card.data.materials.append(m)
@@ -235,7 +294,7 @@ class SheetMan:
             self.caster = card(name + "Caster", aim)
             cm, cnt = _mat(name + "CasterMat")
             csw = cnt.nodes.new("ShaderNodeValue"); csw.outputs[0].default_value = 0.0; self.sways.append(csw)
-            self.cmix = _ViewMix(cnt, cut_dir, self.nv, False, solid_cover=False, uv=_sway_uv(cnt, csw))
+            self.cmix = _ViewMix(cnt, cut_dir, self.nv, False, solid_cover=False, uv=_sway_uv(cnt, csw, widen=widen), prefix=body)
             ctr, cdf, cmx, co = (cnt.nodes.new("ShaderNodeBsdfTransparent"), cnt.nodes.new("ShaderNodeBsdfDiffuse"),
                                  cnt.nodes.new("ShaderNodeMixShader"), cnt.nodes.new("ShaderNodeOutputMaterial"))
             gt = cnt.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = 0.5
@@ -268,13 +327,55 @@ class SheetMan:
         snt.links.new(mul.outputs[0], mx2.inputs[0]); snt.links.new(tr2.outputs[0], mx2.inputs[1]); snt.links.new(bk.outputs[0], mx2.inputs[2])
         o2 = snt.nodes.new("ShaderNodeOutputMaterial"); snt.links.new(mx2.outputs[0], o2.inputs["Surface"])
         kit._blended(sm)
-        sv = [(math.cos(k * math.pi / 12) * 0.36, math.sin(k * math.pi / 12) * 0.2, 0.006) for k in range(24)]
+        # the object's origin sits 6 m under the ground: blended surfaces are drawn far-to-near by origin, so the
+        # shadow on the ground is always drawn before (under) the robe and the feet
+        sv = [(math.cos(k * math.pi / 12) * 0.36, math.sin(k * math.pi / 12) * 0.2, 6.006) for k in range(24)]
         self.contact = sb.mesh_obj(name + "Contact", sv, [tuple(range(24))], sm)
         self.contact.parent = self.root
+        self.contact.location = (0, 0, -6.0)
         self.contact.visible_shadow = False
+        # ---- the feet: two small camera-facing cards placed on the ground each frame (always drawn just behind the
+        # body card, so the robe covers the tops of the legs)
+        self.foot_cards, self.foot_mix, self.foot_w = [], [], []
+        if self.feet_info:
+            fi = self.feet_info
+            mpp = hgt / hp                                          # metres per sheet pixel
+            cw, chh = fi["canvas"]
+            ax, ay = fi["anchor"]
+            for k, pre in enumerate(("fa", "fb")):
+                x0, x1 = -ax * mpp, (cw - ax) * mpp
+                zb, zt = -ay * mpp, (chh - ay) * mpp
+                ob = sb.mesh_obj(f"{name}Foot{k}", [(x0, 0, zb), (x1, 0, zb), (x1, 0, zt), (x0, 0, zt)], [(0, 1, 2, 3)])
+                uvl = ob.data.uv_layers.new(name="UV")
+                for li, uvv in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+                    uvl.data[li].uv = uvv
+                con = ob.constraints.new("LOCKED_TRACK")
+                con.target, con.track_axis, con.lock_axis = cam, "TRACK_NEGATIVE_Y", "LOCK_Z"
+                ob.visible_shadow = False
+                fm, fnt = _mat(f"{name}FootMat{k}")
+                fmix = _ViewMix(fnt, cut_dir, self.nv, False, prefix=pre)
+                ftr, fmx, fo = fnt.nodes.new("ShaderNodeBsdfTransparent"), fnt.nodes.new("ShaderNodeMixShader"), fnt.nodes.new("ShaderNodeOutputMaterial")
+                fbs = fnt.nodes.new("ShaderNodeBsdfPrincipled"); fbs.inputs["Roughness"].default_value = rough
+                fem = fnt.nodes.new("ShaderNodeEmission"); fem.inputs["Strength"].default_value = emit if self.lit else glow
+                fnt.links.new(fmix.color, fbs.inputs["Base Color"]); fnt.links.new(fmix.color, fem.inputs["Color"])
+                fad = fnt.nodes.new("ShaderNodeAddShader")
+                fnt.links.new(fbs.outputs[0], fad.inputs[0]); fnt.links.new(fem.outputs[0], fad.inputs[1])
+                fw = fnt.nodes.new("ShaderNodeValue"); fw.outputs[0].default_value = 0.0      # 1 = the drawn walk shows
+                inv = fnt.nodes.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0
+                fnt.links.new(fw.outputs[0], inv.inputs[1])
+                fa_ = fnt.nodes.new("ShaderNodeMath"); fa_.operation = "MULTIPLY"
+                fnt.links.new(fmix.alpha, fa_.inputs[0]); fnt.links.new(inv.outputs[0], fa_.inputs[1])
+                self.foot_w.append(fw)
+                fnt.links.new(fa_.outputs[0], fmx.inputs[0]); fnt.links.new(ftr.outputs[0], fmx.inputs[1])
+                fnt.links.new(fad.outputs[0] if self.lit else fem.outputs[0], fmx.inputs[2])
+                fnt.links.new(fmx.outputs[0], fo.inputs["Surface"])
+                kit._blended(fm)
+                ob.data.materials.append(fm)
+                self.foot_cards.append(ob)
+                self.foot_mix.append(fmix)
         ALL.append(self)
 
-    def key(self, fr, pos, yaw_deg, cam_pos, bob=0.0, roll=0.0, write=True, sway=0.0):
+    def key(self, fr, pos, yaw_deg, cam_pos, bob=0.0, roll=0.0, write=True, sway=0.0, feet=None, walk=None):
         """write=False only advances the view-switch state (call it for every frame from 1 so chunks agree)"""
         if self.hold is not None:
             ws = self.hold.step(fr, _view_u(self.nv, pos, yaw_deg, cam_pos))
@@ -289,6 +390,28 @@ class SheetMan:
         self.bob.rotation_euler = (0, math.radians(roll), 0)
         self.bob.keyframe_insert("location", frame=f); self.bob.keyframe_insert("rotation_euler", frame=f)
         self.mix.set(ws, f)
+        if self.foot_cards and feet is not None:
+            from mathutils import Vector
+            C = Vector(cam_pos)
+            P0 = Vector((pos[0], pos[1], C.z))
+            hz = C - P0
+            hz.z = 0.0
+            hv = hz.normalized() if hz.length > 1e-6 else Vector((0, -1, 0))
+            for ob, fmix, P in zip(self.foot_cards, self.foot_mix, feet):
+                P = Vector(P)
+                den = (P - C).dot(hv)
+                k = (-0.035 - (C - P0).dot(hv)) / den if abs(den) > 1e-6 else 1.0   # along the eye ray, just behind the body
+                k = max(0.05, k)
+                ob.location = C + (P - C) * k
+                ob.scale = (k, k, k)
+                ob.keyframe_insert("location", frame=f); ob.keyframe_insert("scale", frame=f)
+                fmix.set(ws, f)
+        if self.walk is not None:
+            ww, widx = walk if walk is not None else (0.0, 0)
+            self.walk.set(ww, widx, f)
+            for fw in self.foot_w:
+                fw.outputs[0].default_value = ww
+                fw.outputs[0].keyframe_insert("default_value", frame=f)
         for sw in self.sways:
             sw.outputs[0].default_value = sway
             sw.outputs[0].keyframe_insert("default_value", frame=f)
@@ -330,3 +453,118 @@ def sheet_lighting(sun):
         bpy.data.objects.remove(twin)
         for c in casters:
             c.hide_render = True
+
+
+# ================================================================ walking feet (cut-out rig: planted feet that step)
+class Walker:
+    """Procedural footsteps for a sheet character whose feet were cut off with feet_cut.py.
+    Each foot stays planted on the ground until the body has moved too far from where that foot belongs, then steps
+    (alternating, never both in the air) to where it will belong when it lands. Start, stop and turning in place
+    all come out of the same rule, so a foot never slides while it is on the ground.
+
+    path: list of ((x, y), yaw_deg) for frames 1..N in order. Returns per frame: dict(feet=[(x,y,z) left, right],
+    bob, roll, sway). Deterministic: the same path gives the same steps in every render chunk."""
+
+    def __init__(self, fps, lat=0.1, swing=0.33, gap=0.22, lead=0.28, thresh=0.22, settle=0.05, lift=0.075):
+        self.fps, self.lat, self.swing, self.gap, self.lead = fps, lat, swing, gap, lead
+        self.thresh, self.settle, self.lift = thresh, settle, lift
+
+    def run(self, path):
+        from mathutils import Vector
+        fps, n = self.fps, len(path)
+        B = [Vector((p[0][0], p[0][1])) for p in path]
+        yaw = [p[1] for p in path]
+
+        def at(i):                                    # body pos at frame index i (0-based), extrapolated past the ends
+            if i < 0:
+                return B[0] + (B[0] - B[1]) * (-i)
+            if i >= n:
+                return B[-1] + (B[-1] - B[-2]) * (i - n + 1)
+            return B[i]
+
+        def vel(i):
+            return (at(i + 1) - at(i - 1)) * (fps / 2.0)
+
+        def right(i):
+            y = math.radians(yaw[max(0, min(n - 1, i))])
+            return Vector((math.sin(y), -math.cos(y)))
+
+        def target(i, side):                          # side -1 = his left, +1 = his right
+            return at(i) + right(i) * (side * self.lat) + vel(i) * self.lead
+
+        sides = (-1, 1)
+        v0 = vel(0)
+        feet = [{"p": target(0, sides[0]), "sw": None, "land": -999},
+                {"p": target(0, sides[1]) - v0 * (self.swing + self.gap), "sw": None, "land": -999}]
+        D = max(2, int(round(self.swing * fps)))
+        G = int(round(self.gap * fps))
+        still = 0
+        out = []
+        self.events = []                              # (frame index, foot 0 left / 1 right, step length)
+        for i in range(n):
+            spd = vel(i).length
+            still = still + 1 if spd < 0.05 else 0
+            # finish swings
+            for j, ft in enumerate(feet):
+                if ft["sw"] is not None and i >= ft["sw"]["end"]:
+                    ft["p"], ft["sw"], ft["land"] = ft["sw"]["to"], None, i
+            # maybe start one step
+            if all(ft["sw"] is None for ft in feet):
+                errs = [(ft["p"] - target(i, sides[j])).length for j, ft in enumerate(feet)]
+                j = 0 if errs[0] >= errs[1] else 1
+                other = feet[1 - j]
+                need = errs[j] > self.thresh or (still > int(0.25 * fps) and errs[j] > self.settle)
+                if need and i - other["land"] >= G:
+                    to = target(i + D, sides[j])
+                    feet[j]["sw"] = {"from": feet[j]["p"].copy(), "to": to, "start": i, "end": i + D}
+                    self.events.append((i, j, (to - feet[j]["p"]).length))
+            # pose this frame
+            pts, bob, roll, sway = [], 0.0, 0.0, 0.0
+            for j, ft in enumerate(feet):
+                if ft["sw"] is None:
+                    pts.append((ft["p"].x, ft["p"].y, 0.0))
+                    continue
+                sw = ft["sw"]
+                g = (i - sw["start"]) / float(sw["end"] - sw["start"])
+                e = g * g * g * (g * (g * 6 - 15) + 10)
+                p = sw["from"].lerp(sw["to"], e)
+                d = (sw["to"] - sw["from"]).length
+                k = min(1.0, d / 0.45)
+                h = self.lift * (0.35 + 0.65 * k) * math.sin(math.pi * g) * (1 - 0.25 * g)
+                pts.append((p.x, p.y, h))
+                s = math.sin(math.pi * g)
+                bob += 0.024 * k * s                  # the body rises as the free leg passes under it
+                roll += -sides[j] * 1.5 * k * s       # weight leans over the planted foot
+                sway += sides[j] * 0.03 * k * s       # the hem kicks toward the swinging leg
+            out.append({"feet": pts, "bob": bob, "roll": roll, "sway": sway})
+        return out
+
+
+def walk_track(events, n, cadence=17, min_step=0.3, fade=4):
+    """drawn-walk timing from Walker.events: per frame (weight 0..1, loop phase 0..1).
+    Phase 0 = the right foot starts its swing (its sole shows), 0.5 = the left foot does. Small settling steps and
+    standing show the standing drawing (weight 0)."""
+    ev = [e for e in events if e[2] >= min_step]
+    ph = [None] * n
+    for k, (f0, j, _) in enumerate(ev):
+        f1 = ev[k + 1][0] if k + 1 < len(ev) and ev[k + 1][0] - f0 <= 2 * cadence else f0 + cadence
+        base = 0.0 if j == 1 else 0.5
+        for i in range(f0, min(n, f1)):
+            ph[i] = (base + 0.5 * (i - f0) / float(f1 - f0)) % 1.0
+    if ev and ev[0][0] > 0:                            # already walking when the shot starts
+        f0, j, _ = ev[0]
+        base = 0.0 if j == 1 else 0.5
+        for i in range(0, f0):
+            ph[i] = (base + 0.5 * (i - f0) / float(cadence)) % 1.0 if f0 - i <= 2 * cadence else None
+    on = [1.0 if p is not None else 0.0 for p in ph]
+    w = []
+    for i in range(n):                                 # short fades at the starts and stops
+        lo, hi = max(0, i - fade), min(n, i + fade + 1)
+        w.append(sum(on[lo:hi]) / float(hi - lo) if on[i] else 0.0)
+    last = 0.0
+    out = []
+    for i in range(n):
+        if ph[i] is not None:
+            last = ph[i]
+        out.append((w[i], last))
+    return out
