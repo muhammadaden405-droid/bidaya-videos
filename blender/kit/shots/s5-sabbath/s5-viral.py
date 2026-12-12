@@ -1702,16 +1702,7 @@ for k_, P_ in enumerate(SEAFISHERS):
     P_.breathe(21.2, 33.5)
     P_.head_keys([(21.2, 0, 0, 0), (21.6, 0.004 * (1 - k_), -0.012, (-8, 0, 8)[k_]), (23.1, 0, -0.01, 0), (31.0, 0, 0, 0)])
     # Friday: digging and hauling (arms down and up); Sunday: lifting the fish into the baskets
-    a0_, e0_ = [(21.2, 4)], [(21.2, -5)]
-    for j_ in range(6):
-        t_ = 23.4 + 0.42 * j_ + 0.13 * k_
-        a0_ += [(t_, 25), (t_ + 0.21, 8)]
-        e0_ += [(t_, 70), (t_ + 0.21, 20)]
-    for j_ in range(4):
-        t_ = 29.3 + 0.45 * j_ + 0.1 * k_
-        a0_ += [(t_, 10), (t_ + 0.22, 30)]
-        e0_ += [(t_, 10), (t_ + 0.22, 60)]
-    a0_ += [(31.0, 4)]; e0_ += [(31.0, -5)]
+    a0_, e0_ = [(21.2, 4), (31.0, 4)], [(21.2, -5), (31.0, -5)]   # arms at rest: seen face-on, digging/lifting swings read as flapping
     for i_ in (0, 1):
         P_.arm(i_, a0_); P_.elbow(i_, e0_)
 
