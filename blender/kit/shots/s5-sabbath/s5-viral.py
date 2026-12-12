@@ -1568,7 +1568,7 @@ CLIMBER.head_keys([(0, 0, 0, 0), (6.6, 0, 0, 0), (7.0, 0.01, -0.02, 14), (8.1, 0
 
 # --- the gate: shut at dawn; open in the day; shut and bolted at night; opened again at dawn
 for h_, sg_ in zip(GATE, (1, -1)):
-    ks_ = [(0.0, 0), (33.3, 0), (33.4, 80), (45.6, 80), (46.6, 0), (55.3, 0), (56.3, 78)]
+    ks_ = [(0.0, 0), (33.3, 0), (33.4, 80), (45.6, 80), (46.6, 0), (55.3, 0), (55.95, 78)]
     kit.key(h_, "rotation_euler", [(L(q(t_)), (0, 0, math.radians(a_ * sg_))) for t_, a_ in ks_], ease="in_out")
 kit.key(BOLT, "location", [(L(q(t_)), (x_, 4.96, 1.25)) for t_, x_ in
                            ((0.0, 1.8), (33.3, 1.8), (33.4, 0.3), (46.8, 0.3), (47.4, 1.8), (55.0, 1.8), (55.3, 0.3))], ease="in_out")
@@ -1593,15 +1593,37 @@ for k_, P_ in enumerate(OTHERS):                                          # "why
     P_.arm(0, [(35.9, 4), (36.3, 30), (38.2, 28), (38.7, 4)]); P_.arm(1, [(35.9, 4), (36.3, 30), (38.2, 28), (38.7, 4)])
     P_.elbow(0, [(35.9, -5), (36.3, 60), (38.2, 55), (38.7, -5)]); P_.elbow(1, [(35.9, -5), (36.3, 60), (38.2, 55), (38.7, -5)])
     P_.head_keys([(35.8, 0, 0, 0), (36.3, 0, 0.012, 8 if k_ else -8), (38.4, 0, 0.01, 6 if k_ else -6), (38.8, 0, 0, 0)])
+# the olive-robed man of "the others" is the drawn character (sheet 4, sharpened 4x) instead of the paper-doll one
+import sys as _sys
+_SHOTS = os.path.join(os.path.dirname(os.path.abspath(a.get("env", "shots/s5-sabbath/env.json"))), "..")
+_sys.path.insert(0, os.path.join(_SHOTS, "helpers"))
+import sheetman  # noqa: E402
+OTHERS[1].window([(900.0, 900.1)])                                        # the old one is never seen
+OLIVE = sheetman.SheetMan("Olive", os.path.join(_SHOTS, "characters", "cut12hd", "s4"), 1.74, CAM, L=L, hold=False)
+OLIVE_POS, OLIVE_YAW = (-2.8, 2.1, 0.0), -20.0                           # beside his friend, turned towards the warners
+window(OLIVE.root, [(33.4, 44.4)])
+for fr in sorted(CAMV):
+    if q(33.3) <= fr <= q(44.5):
+        t_ = T(fr)
+        shrug_ = smooth((t_ - 35.9) / 0.4) * (1 - smooth((t_ - 38.2) / 0.5))   # "why warn them?": a small lift of the shoulders
+        OLIVE.key(fr, OLIVE_POS, OLIVE_YAW, CAMV[fr][0], 0.004 * math.sin(t_ * 1.9) + 0.012 * shrug_, 0.4 * math.sin(t_ * 0.8))
 for k_, P_ in enumerate(FISHT):
     P_.head_keys([(33.4, 0, 0, 0), (34.3, 0, 0.008, 5 * (1 if k_ % 2 else -1)), (36.0, 0, 0.0, 0)])
 
 # --- dawn at the gate: the men walk in; the apes come to them, smell their clothes and weep; one nods
-for P_, (x_, y_) in zip(GMEN, ((1.5, 5.6), (2.4, 5.9), (0.7, 5.9))):
-    P_.window([(55.0, 69.85)])
-    P_.walk(55.4, 56.1, (x_, y_ - 1.5, 0), (x_, y_, 0), period=0.6)
-    move(P_, [(55.0, (x_, y_ - 1.5, 0)), (55.38, (x_, y_ - 1.5, 0)), (56.1, (x_, y_, 0))])   # (pinned: walks key only a chunk's own frames)
-    P_.breathe(56.1, 69.9)
+# they wait at the gate on their side (there from the first frame of the shot), then go in one by one through the
+# middle of the opening (x 1.0-2.6, wall y 5.0-5.3) and spread out to their places in the yard
+GDOOR = (1.8, 5.15, 0)
+for k_, (P_, (x_, y_), (sx_, sy_)) in enumerate(zip(GMEN, ((1.5, 5.6), (2.4, 5.9), (0.7, 5.9)), ((1.8, 3.9), (1.55, 3.3), (2.05, 2.7)))):
+    S_, F_ = (sx_, sy_, 0), (x_, y_, 0)
+    ta_ = 55.55 + 0.3 * k_
+    tb_ = ta_ + math.dist(S_, GDOOR) / 1.4
+    tc_ = tb_ + math.dist(GDOOR, F_) / 1.4
+    P_.window([(54.9, 69.85)])
+    P_.walk(ta_, tb_, S_, GDOOR, period=0.6)
+    P_.walk(tb_, tc_, GDOOR, F_, period=0.6)
+    move(P_, [(54.9, S_), (ta_ - 0.02, S_), (tb_, GDOOR), (tc_, F_)])   # (pinned: walks key only a chunk's own frames)
+    P_.breathe(tc_, 69.9)
     for i_ in (0, 1):
         P_.arm(i_, [(55.0, 4)]); P_.elbow(i_, [(55.0, -5)])
 GMEN[0].talk(62.73, 63.92, gain=1.3)
@@ -1671,7 +1693,7 @@ for k_, b_ in enumerate(BASKETS):
         if "Fish" in c_.name:
             a_ = 29.6 + 0.2 * j_ + 0.3 * k_
             kit.key(c_, "scale", [(L(q(a_ - 0.01)), (0.01, 0.01, 0.01)), (L(q(a_ + 0.15)), (1, 1, 1))], ease="out")
-SPOS = {21.0: [(-0.6, 1.7), (0.0, 2.1), (0.6, 1.7)], 23.2: [(-2.3, 1.6), (0.7, 1.5), (3.7, 1.6)], 28.9: [(-1.0, 1.6), (0.0, 1.9), (2.1, 1.5)]}
+SPOS = {21.0: [(-0.6, 1.7), (0.0, 2.1), (0.6, 1.7)], 23.2: [(-2.3, 1.6), (0.7, 1.5), (3.7, 1.6)], 28.9: [(-1.0, 1.6), (-0.65, 2.2), (1.0, 1.8)]}   # on the sand beside the channel, in the collecting shot
 for k_, P_ in enumerate(SEAFISHERS):
     p0_, p1_, p2_ = ((X2 + v_[k_][0], v_[k_][1], 0) for v_ in SPOS.values())
     ks_ = [(21.0, p0_), (23.18, p0_), (23.2, p1_), (28.88, p1_), (28.9, p2_)]

@@ -25,7 +25,8 @@ def words_in(ws, s):
 # hand anchors where the wording changed a lot (old seconds -> new seconds); they replace the word matches of that line
 OVERRIDE = {
     # N4: trick 19.1; "nets set on Friday" over the Friday shot; "fish collected on Sunday" over the collecting at natural speed
-    "N4": [(21.327, 19.131), (23.25, 21.2), (28.95, 22.62), (31.05, 24.6), (33.125, 24.775)],
+    # each shot's action plays at its own speed: the rest of the Friday work is skipped at the cut (old 24.67-28.95)
+    "N4": [(21.327, 19.131), (23.25, 21.2), (24.67, 22.618), (28.95, 22.62), (31.43, 25.09)],
     # N10: "Allah saved those who forbade the evil" is new (its own warners shot); the old "Allah said: Be apes" lands on
     # "And to those who defied Him... Be apes, despised"
     "N10": [(67.179, 65.42)],
