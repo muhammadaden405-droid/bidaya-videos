@@ -12,8 +12,10 @@ concurrency:
   cancel-in-progress: true
 env:
   SHOT: s5-sabbath
+  SCENE: s5-viral
   TOTAL: "2108"
   CHUNKS: "18"
+  ASSETS: clay_floor_001,clay_plaster,cliff_side,coast_sand_01,mud_cracked_dry_03,old_planks_02,red_plaster_weathered,reed_roof_04,rough_wood,rustic_stone_wall_02,sand_01,sandy_gravel_02,weathered_brown_planks,weathered_planks,worn_rock_natural_01,citrus_orchard_road_puresky
   BL_DIR: blender-5.3.0-linux-x64
 jobs:
   render:
@@ -37,13 +39,26 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libxkbcommon0 libsm6 libxi6 libxxf86vm1 libxfixes3 libxrender1 >/dev/null
           /opt/${BL_DIR}/blender --version | head -1
+      - uses: actions/cache@v4
+        with:
+          path: blender/kit/shots/assets/textures
+          key: assets-tex-${{ env.SHOT }}-v1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            blender/kit/shots/assets/hdris
+            blender/kit/shots/assets/models
+          key: assets-hm-${{ env.SHOT }}-v1
+      - name: Download the real-world textures, sky and props (CC0, Poly Haven / ambientCG)
+        working-directory: blender/kit
+        run: python3 shots/helpers/fetch_assets.py --only "$ASSETS"
       - name: Render chunk ${{ matrix.i }}
         working-directory: blender/kit
         run: |
           I=${{ matrix.i }}
           A=$(( TOTAL * I / CHUNKS + 1 )); B=$(( TOTAL * (I + 1) / CHUNKS ))
           echo "absolute frames $A-$B"
-          python3 .claude/skills/blender-shots/scripts/render_blender.py shots/$SHOT/$SHOT.py \
+          python3 .claude/skills/blender-shots/scripts/render_blender.py shots/$SHOT/$SCENE.py \
             --out out/chunk.mp4 --size 1080x1920 --frames $(( B - A + 1 )) --threads 4 \
             --arg start=$A --arg env=shots/$SHOT/env.json | tee render.log
           tail -1 render.log | grep -q '"ok": true'

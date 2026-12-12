@@ -1380,7 +1380,7 @@ S_GATE, S_CLIMB, S_RISE, S_FACE = NT(1.29), NT(3.65), NT(4.79), NT(5.85)     # "
 S_SAVED = NT(63.2)                                                          # "Allah saved those who forbade the evil"
 YARD_HEAD = (-1.5, 4.5, 3.62)                                              # his face above the wall top, seen from the closed side
 SHOTS = [
-    (0.00, "town", (-4.6, 3.0, 1.6), (-4.4, 3.15, 1.75), (-1.3, 4.8, 3.0), (-1.3, 4.8, 3.05), 28),                                          # a man at the top of a ladder
+    (0.00, "town", (-1.35, 7.4, 3.4), (-1.42, 7.0, 3.47), YARD_HEAD, YARD_HEAD, 36),                            # the hook: his face peering over the wall
     (S_GATE, "town", (2.3, 0.9, 1.5), (2.1, 1.6, 1.5), (1.8, 5.0, 1.4), (1.8, 5.0, 1.4), 32),                  # one side of town didn't open its doors
     (S_CLIMB, "town", (-4.4, 2.7, 1.2), (-4.2, 2.9, 2.0), (-1.5, 4.2, 1.3), (-1.5, 4.5, 2.6), 30),            # a man climbed a ladder
     (S_RISE, "town", (-1.2, 8.7, 2.95), (-1.25, 8.2, 3.1), YARD_HEAD, YARD_HEAD, 32),                          # from the closed side: his face rises over the wall
@@ -1399,7 +1399,7 @@ SHOTS = [
     (44.40, "town", (2.9, 1.1, 1.4), (2.7, 1.6, 1.4), (1.8, 4.9, 1.3), (1.8, 4.9, 1.3), 30),                   # N6 at night the warners shut themselves off
     (46.75, "town", (3.2, 2.9, 0.9), (3.0, 3.1, 0.95), (1.6, 4.95, 1.3), (1.6, 4.95, 1.3), 32),              # they locked the doors
     (48.75, "town", (-4.0, 3.3, 1.4), (-3.95, 3.35, 1.45), TOP, TOP, 34),                                     # FREEZE: what did he see?
-    (51.00, "town", (-2.5, 4.25, 3.7), (-2.4, 4.35, 3.75), (-1.5, 4.6, 3.3), (-1.5, 4.6, 3.26), 42),         # N7 then he looked down
+    (51.00, "town", (-3.6, 3.9, 3.55), (-3.45, 4.0, 3.6), (-1.5, 4.6, 3.15), (-1.5, 4.6, 3.1), 30),         # N7 then he looked down
     (52.55, "town", (-1.5, 5.0, 4.35), (-1.3, 5.4, 4.1), (0.4, 8.2, 0.5), (0.6, 8.0, 0.5), 28),                # they were apes
     (54.95, "town", (2.0, 0.6, 1.4), (2.0, 1.3, 1.4), (1.8, 6.5, 1.1), (1.8, 6.5, 1.0), 30),                   # N8 they opened the doors
     (56.15, "town", (2.2, 9.3, 1.5), (2.0, 9.0, 1.5), (1.7, 5.6, 1.2), (1.7, 5.6, 1.2), 30),                   # the apes knew their relatives
@@ -1408,10 +1408,10 @@ SHOTS = [
     (64.20, "town", (2.7, 7.6, 1.25), (2.6, 7.45, 1.22), (1.5, 6.3, 0.85), (1.5, 6.3, 0.85), 36),            # N9 they nodded: yes
     (S_SAVED, "town", (2.05, 8.7, 1.3), (1.95, 8.3, 1.35), (1.8, 5.4, 1.5), (1.8, 5.4, 1.5), 32),              # Allah saved those who forbade the evil
     (67.10, "town", (-1.0, 2.0, 4.5), (-2.0, -1.5, 7.5), (0.5, 7.5, 0.5), (0.5, 7.5, 0.5), 26),                # N10 Allah said: be apes, despised
-    (69.85, "town", (-4.75, 2.9, 1.5), (-4.6, 3.0, 1.6), (-1.3, 4.8, 3.0), (-1.3, 4.8, 3.0), 28),                                      # (loops to the man on the ladder)
+    (69.85, "town", (-1.3, 7.8, 3.36), (-1.35, 7.4, 3.4), YARD_HEAD, YARD_HEAD, 36),                            # (loops to his face over the wall)
 ]
 END_T = 71.77
-ORBIT = {0.00: 4, 8.10: 8, 14.50: -6, 23.25: 6, 33.45: -6, 52.55: 6, 56.15: -6, 67.10: 6, 69.85: 4}
+ORBIT = {8.10: 8, 14.50: -6, 23.25: 6, 33.45: -6, 52.55: 6, 56.15: -6, 67.10: 6}
 FX = {0.00: dict(ease="in_out"),
       S_RISE: dict(ease="in_out"),
       S_FACE: dict(zoom=(40, 48), ease="in_out"),
@@ -1420,7 +1420,7 @@ FX = {0.00: dict(ease="in_out"),
       39.55: dict(zoom=(42, 48)),
       46.75: dict(zoom=(32, 36)),
       48.75: dict(zoom=(32, 36)),
-      51.00: dict(zoom=(42, 50), ease="in_out"),
+      51.00: dict(zoom=(30, 36), ease="in_out"),
       52.55: dict(ease="expo"),
       62.65: dict(zoom=(42, 48)),
       67.10: dict(ease="in_out"),
@@ -1534,28 +1534,30 @@ def wins(obs, w):
 # --- the man on the ladder: at the top in the hook, then we see him climb; he looks over and down
 BOT, TOPP = (-1.5, 4.0, 0), (-1.5, 4.4, 1.75)   # on the ladder's slope (y = 4.12 + 0.23 z, minus a little); shoulders at the wall top
 TOPP2 = (-1.5, 4.5, 2.15)                       # the opening: one rung higher, so from the closed side his face clears the wall
-move(CLIMBER, [(0.0, TOPP), (1.15, TOPP), (1.2, BOT), (4.3, BOT)])
+move(CLIMBER, [(0.0, TOPP2), (1.15, TOPP2), (1.2, BOT), (4.3, BOT)])   # the hook: his face over the wall
 for fr in run(4.3, 6.1, 2):
     u = (T(fr) - 4.3) / 1.8
     p_ = lerp(BOT, TOPP2, u)
     for r_ in CLIMBER.v.values():
         r_.place(fr, (p_[0], p_[1], p_[2] + 0.03 * math.sin(u * 6 * math.pi)))
-move(CLIMBER, [(6.1, TOPP2), (8.1, TOPP2), (8.15, TOPP)])
+move(CLIMBER, [(6.1, TOPP2), (8.1, TOPP2), (8.15, TOPP), (69.75, TOPP), (69.8, TOPP2)])   # the end loops to the hook
 CLIMBER.window([(0.0, 8.1), (48.7, 54.95), (69.8, 200)])
 CLIMBER.force.append((0.0, 200, "side"))        # always in profile: a flat back view reads as cardboard
 for t_ in (6.1, 51.0):
     CLIMBER.force.append((t_, t_ + 1.55 if t_ == 51.0 else t_ + 2.0, "side"))
-CLIMBER.force.append((S_RISE, NT(8.1), "front"))  # seen from the closed side of the wall: his face over the top
+CLIMBER.force.append((S_RISE, NT(8.1), "front"))
+CLIMBER.force.append((0.0, S_GATE, "front"))     # the hook
+CLIMBER.force.append((69.8, 200, "front"))       # the loop back to the hook  # seen from the closed side of the wall: his face over the top
 # arms: from behind, hands grip the wall top (elbows out); climbing, hands go rung over rung; side-on at the top, forearms rest on the wall
 REST, RE_, PULL = (75, 30), (190, 0), (116, 40)   # profile: forearms on the wall top; reach up the rails; pull in at chest
 LEAN = REST
 FREST = (16, 6)                                   # the opening, seen from the front over the wall: arms down behind the wall
 def climb_arm(first):
-    k_ = [(0, LEAN), (1.15, LEAN), (1.2, (154, 0)), (4.3, (154, 0))]
+    k_ = [(0, FREST), (1.15, FREST), (1.2, (154, 0)), (4.3, (154, 0))]
     for j_, t_ in enumerate((4.6, 4.9, 5.2, 5.5, 5.8)):
         k_.append((t_, RE_ if (j_ % 2 == 0) == first else PULL))
     k_ = [kk_ for kk_ in k_ if kk_[0] < S_RISE - 0.05]  # once we watch him from the closed side, his hands stay on the ladder, behind the wall
-    k_ += [(S_RISE - 0.04, k_[-1][1]), (S_RISE, FREST), (8.1, FREST), (8.15, REST), (48.6, LEAN), (50.95, LEAN), (51.0, REST), (52.5, REST), (52.55, LEAN)]
+    k_ += [(S_RISE - 0.04, k_[-1][1]), (S_RISE, FREST), (8.1, FREST), (8.15, REST), (48.6, LEAN), (50.95, LEAN), (51.0, REST), (52.5, REST), (52.55, LEAN), (69.75, LEAN), (69.8, FREST)]
     return k_
 for i_ in (0, 1):
     k_ = climb_arm(i_ == 0)
@@ -2210,3 +2212,11 @@ for ob_ in bpy.data.objects:
 real_sky('citrus_orchard_road_puresky', strength=1.0, rot_deg=0.0, cam_strength=None)
 real_eevee()
 sb.finish(bloom=0.45, vignette=0.38, grain=0.02, haze=0.25, haze_color="#C8C4BC", haze_start=9.0, haze_depth=70.0, paint=5)
+
+# ================================================================ night (script time 44.35-48.75): the real sky goes dark, the torches light the gate
+for _n in bpy.context.scene.world.node_tree.nodes:
+    if _n.type == 'BACKGROUND':
+        _s = _n.inputs["Strength"]; _v0 = _s.default_value
+        for _t, _v in ((44.30, _v0), (44.35, _v0 * 0.05), (48.70, _v0 * 0.05), (48.75, _v0)):
+            _s.default_value = _v
+            _s.keyframe_insert("default_value", frame=L(q(_t)))

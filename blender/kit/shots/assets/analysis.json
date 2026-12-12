@@ -1,0 +1,799 @@
+{
+ "textures": {
+  "Clay005": {
+   "mean_lin": [
+    0.3426,
+    0.1878,
+    0.1078
+   ],
+   "maps": [
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Fabric030": {
+   "mean_lin": [
+    0.1056,
+    0.1042,
+    0.1059
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Fabric061": {
+   "mean_lin": [
+    0.2815,
+    0.2574,
+    0.233
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Ground054": {
+   "mean_lin": [
+    0.3315,
+    0.2574,
+    0.155
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Rock030": {
+   "mean_lin": [
+    0.081,
+    0.0756,
+    0.0628
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Rope001": {
+   "mean_lin": [
+    0.2028,
+    0.1513,
+    0.0797
+   ],
+   "maps": [
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "ThatchedRoof001A": {
+   "mean_lin": [
+    0.1567,
+    0.1232,
+    0.089
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "Wicker005": {
+   "mean_lin": [
+    0.2563,
+    0.1458,
+    0.0807
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "clay_block_wall": {
+   "mean_lin": [
+    0.227,
+    0.1333,
+    0.0629
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "clay_floor_001": {
+   "mean_lin": [
+    0.1952,
+    0.116,
+    0.0476
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "clay_plaster": {
+   "mean_lin": [
+    0.1693,
+    0.1022,
+    0.045
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "cliff_side": {
+   "mean_lin": [
+    0.2114,
+    0.0907,
+    0.0334
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "coast_sand_01": {
+   "mean_lin": [
+    0.2241,
+    0.1711,
+    0.1073
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "damaged_plaster": {
+   "mean_lin": [
+    0.3001,
+    0.2313,
+    0.1753
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "dry_ground_01": {
+   "mean_lin": [
+    0.2346,
+    0.1963,
+    0.1448
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "dry_ground_rocks": {
+   "mean_lin": [
+    0.3061,
+    0.1776,
+    0.0801
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "large_sandstone_blocks": {
+   "mean_lin": [
+    0.1013,
+    0.0941,
+    0.0756
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "mud_cracked_dry_03": {
+   "mean_lin": [
+    0.6304,
+    0.4001,
+    0.2231
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "old_planks_02": {
+   "mean_lin": [
+    0.1226,
+    0.0912,
+    0.0635
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "palm_tree_bark": {
+   "mean_lin": [
+    0.3415,
+    0.2877,
+    0.2297
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "patterned_clay_plaster": {
+   "mean_lin": [
+    0.3757,
+    0.2834,
+    0.215
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "raked_dirt": {
+   "mean_lin": [
+    0.1613,
+    0.1249,
+    0.0811
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "red_plaster_weathered": {
+   "mean_lin": [
+    0.2991,
+    0.1372,
+    0.0842
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "reed_roof_04": {
+   "mean_lin": [
+    0.3438,
+    0.2491,
+    0.1426
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rock_boulder_dry": {
+   "mean_lin": [
+    0.3983,
+    0.3373,
+    0.2706
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rock_face": {
+   "mean_lin": [
+    0.1209,
+    0.0611,
+    0.0316
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rock_ground": {
+   "mean_lin": [
+    0.179,
+    0.1521,
+    0.1229
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rock_wall_02": {
+   "mean_lin": [
+    0.103,
+    0.0771,
+    0.0386
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rocky_trail_02": {
+   "mean_lin": [
+    0.2455,
+    0.1489,
+    0.0847
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rough_plaster_brick_04": {
+   "mean_lin": [
+    0.2191,
+    0.1766,
+    0.1245
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rough_plaster_broken": {
+   "mean_lin": [
+    0.3247,
+    0.2142,
+    0.1035
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rough_wood": {
+   "mean_lin": [
+    0.1501,
+    0.1257,
+    0.0988
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "rustic_stone_wall_02": {
+   "mean_lin": [
+    0.2506,
+    0.1801,
+    0.1107
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "sand_01": {
+   "mean_lin": [
+    0.3806,
+    0.305,
+    0.1613
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "sandstone_blocks_05": {
+   "mean_lin": [
+    0.4451,
+    0.3452,
+    0.2436
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "sandstone_cracks": {
+   "mean_lin": [
+    0.6396,
+    0.3574,
+    0.1753
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "sandy_gravel_02": {
+   "mean_lin": [
+    0.3225,
+    0.1723,
+    0.085
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "seaworn_sandstone_brick": {
+   "mean_lin": [
+    0.2611,
+    0.1908,
+    0.1221
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "stony_dirt_path": {
+   "mean_lin": [
+    0.0719,
+    0.0417,
+    0.0218
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "weathered_brown_planks": {
+   "mean_lin": [
+    0.1196,
+    0.0734,
+    0.0436
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "weathered_planks": {
+   "mean_lin": [
+    0.0814,
+    0.0577,
+    0.0438
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "white_plaster_rough_02": {
+   "mean_lin": [
+    0.1775,
+    0.1664,
+    0.0742
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "wood_shutter": {
+   "mean_lin": [
+    0.1888,
+    0.0683,
+    0.0192
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "wooden_gate": {
+   "mean_lin": [
+    0.0555,
+    0.023,
+    0.011
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "worn_plaster_wall": {
+   "mean_lin": [
+    0.1827,
+    0.1554,
+    0.1115
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "worn_rock_natural_01": {
+   "mean_lin": [
+    0.395,
+    0.2746,
+    0.1438
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  },
+  "yellow_plaster": {
+   "mean_lin": [
+    0.2601,
+    0.1885,
+    0.0743
+   ],
+   "maps": [
+    "ao.jpg",
+    "color.jpg",
+    "disp.jpg",
+    "info.json",
+    "normal.jpg",
+    "rough.jpg"
+   ]
+  }
+ },
+ "hdris": {
+  "autumn_field_puresky": {
+   "sun_px": [
+    2460,
+    693
+   ],
+   "sun_elev_deg": 29.1,
+   "sun_u": 0.6006,
+   "peak": 153492.1,
+   "mean": 0.754
+  },
+  "belfast_sunset_puresky": {
+   "sun_px": [
+    2476,
+    1000
+   ],
+   "sun_elev_deg": 2.1,
+   "sun_u": 0.6045,
+   "peak": 29.4,
+   "mean": 0.918
+  },
+  "citrus_orchard_road_puresky": {
+   "sun_px": [
+    2374,
+    984
+   ],
+   "sun_elev_deg": 3.5,
+   "sun_u": 0.5796,
+   "peak": 162.4,
+   "mean": 0.838
+  },
+  "industrial_sunset_02_puresky": {
+   "sun_px": [
+    2456,
+    998
+   ],
+   "sun_elev_deg": 2.3,
+   "sun_u": 0.5996,
+   "peak": 3360.9,
+   "mean": 0.558
+  },
+  "kloofendal_43d_clear_puresky": {
+   "sun_px": [
+    2459,
+    535
+   ],
+   "sun_elev_deg": 43.0,
+   "sun_u": 0.6003,
+   "peak": 114862.6,
+   "mean": 0.732
+  },
+  "kloppenheim_02_puresky": {
+   "sun_px": [
+    2453,
+    830
+   ],
+   "sun_elev_deg": 17.1,
+   "sun_u": 0.5989,
+   "peak": 88126.8,
+   "mean": 0.229
+  },
+  "kloppenheim_06_puresky": {
+   "sun_px": [
+    2506,
+    971
+   ],
+   "sun_elev_deg": 4.7,
+   "sun_u": 0.6118,
+   "peak": 46.2,
+   "mean": 0.587
+  },
+  "overcast_soil_puresky": {
+   "sun_px": [
+    1912,
+    629
+   ],
+   "sun_elev_deg": 34.7,
+   "sun_u": 0.4668,
+   "peak": 5.3,
+   "mean": 0.985
+  },
+  "qwantani_dusk_2_puresky": {
+   "sun_px": [
+    2473,
+    843
+   ],
+   "sun_elev_deg": 15.9,
+   "sun_u": 0.6038,
+   "peak": 5.6,
+   "mean": 0.806
+  }
+ }
+}
